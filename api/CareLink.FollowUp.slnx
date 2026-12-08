@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CareLink.FollowUp.Api/CareLink.FollowUp.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CareLink.FollowUp.Api.Tests/CareLink.FollowUp.Api.Tests.csproj" />
+  </Folder>
+</Solution>

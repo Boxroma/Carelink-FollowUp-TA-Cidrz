@@ -1,0 +1,20 @@
+# Local development database only. The credentials are throwaway dev values.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: carelink
+      POSTGRES_USER: carelink
+      POSTGRES_PASSWORD: carelink_dev
+    ports:
+      - "5433:5432"   # 5433 on the host to avoid clashing with a local Postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carelink -d carelink"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  db-data:
