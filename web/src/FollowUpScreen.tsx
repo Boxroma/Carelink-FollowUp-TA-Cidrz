@@ -10,6 +10,7 @@ import { FilterBar } from './components/FilterBar'
 import { FollowUpTable } from './components/FollowUpTable'
 import { Pagination } from './components/Pagination'
 import { useFacilities, useFollowUpList } from './hooks/useFollowUpList'
+import { useMarkContacted } from './hooks/useMarkContacted'
 
 const PAGE_SIZE = 50
 
@@ -32,6 +33,15 @@ export function FollowUpScreen() {
     ? { facilityId: facility.facility_id, statuses, sort, page, pageSize: PAGE_SIZE }
     : null
   const list = useFollowUpList(token, query)
+
+  // After a contact is saved, reload the page so "Last contact" shows what the
+  // server recorded, and announce the save for screen-reader users.
+  const [announcement, setAnnouncement] = useState('')
+  const contacts = useMarkContacted(token, (item) => {
+    setAnnouncement(`Contact recorded for ${item.first_name} ${item.last_name}.`)
+    list.retry()
+  })
+  const canRecordContacts = DEV_USERS.find((u) => u.token === token)?.canRecordContacts ?? false
 
   // Any change to who is signed in or to a filter starts again from page 1.
   function changeAndResetPage<T>(set: (value: T) => void) {
@@ -63,6 +73,9 @@ export function FollowUpScreen() {
         <h2 id="results-heading">Patients</h2>
         {renderResults()}
       </section>
+
+      {/* Polite live region: read out after the current speech, never shown on screen. */}
+      <p role="status" className="visually-hidden">{announcement}</p>
     </main>
   )
 
@@ -97,7 +110,13 @@ export function FollowUpScreen() {
         {loading && <p role="status">Loading the follow-up list…</p>}
         {/* aria-busy tells assistive technology this content is about to be replaced. */}
         <div aria-busy={loading} className={loading ? 'busy' : undefined}>
-          <FollowUpTable items={data.items} facilityName={facility.name} sort={sort} />
+          <FollowUpTable
+            items={data.items}
+            facilityName={facility.name}
+            sort={sort}
+            onMarkContacted={canRecordContacts ? contacts.markAsContacted : undefined}
+            contacts={contacts.contacts}
+          />
           <Pagination page={page} pageSize={data.page_size} total={data.total} onPageChange={setPage} />
         </div>
       </>
