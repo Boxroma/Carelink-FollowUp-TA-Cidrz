@@ -17,4 +17,11 @@ public static class ApiError
 
     public static IResult NotFound(HttpContext http, string message) =>
         Create(http, StatusCodes.Status404NotFound, "NOT_FOUND", message);
+
+    public static IResult Forbidden(HttpContext http, string message) =>
+        Create(http, StatusCodes.Status403Forbidden, "FORBIDDEN", message);
+
+    public static IResult Internal(HttpContext http) =>
+        Create(http, StatusCodes.Status500InternalServerError, "INTERNAL_ERROR",
+            "Something went wrong on our side. Quote the correlation id when reporting it.");
 }

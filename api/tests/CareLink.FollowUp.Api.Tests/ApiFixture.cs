@@ -18,6 +18,12 @@ public class ApiFixture : IAsyncLifetime
 
     private readonly PostgreSqlContainer _db = new PostgreSqlBuilder("postgres:17").Build();
 
+    public const string DistrictToken = "test-district";
+    public const string ClinicianAToken = "test-clinician-a";
+    public const string ClinicianBToken = "test-clinician-b";
+    public const string ClinicFacilityA = "T-CLINIC-A";
+    public const string ClinicFacilityB = "T-CLINIC-B";
+
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
 
     public async Task InitializeAsync()
@@ -28,6 +34,11 @@ public class ApiFixture : IAsyncLifetime
         {
             web.UseEnvironment("Testing");
             web.UseSetting("ConnectionStrings:CareLink", _db.GetConnectionString());
+            // Test tokens. Most tests read as a district officer (any facility);
+            // the auth tests use the clinician tokens, tied to two fixed facilities.
+            AddToken(web, DistrictToken, "district.test", "DISTRICT_OFFICER", null);
+            AddToken(web, ClinicianAToken, "clinician.a", "CLINICIAN", ClinicFacilityA);
+            AddToken(web, ClinicianBToken, "clinician.b", "CLINICIAN", ClinicFacilityB);
             web.ConfigureTestServices(services =>
                 services.AddSingleton<TimeProvider>(new FixedTimeProvider(Now)));
         });
@@ -40,6 +51,14 @@ public class ApiFixture : IAsyncLifetime
     {
         await Factory.DisposeAsync();
         await _db.DisposeAsync();
+    }
+
+    private static void AddToken(IWebHostBuilder web, string token, string user, string role, string? facility)
+    {
+        web.UseSetting($"Auth:Tokens:{token}:UserName", user);
+        web.UseSetting($"Auth:Tokens:{token}:Role", role);
+        if (facility is not null)
+            web.UseSetting($"Auth:Tokens:{token}:FacilityId", facility);
     }
 
     private class FixedTimeProvider(DateTimeOffset now) : TimeProvider

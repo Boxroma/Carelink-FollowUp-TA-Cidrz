@@ -6,21 +6,28 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CareLink.FollowUp.Api.Tests;
 
-// Small helpers to insert rows and call the API. Each instance owns a fresh
-// facility with a unique id, which keeps tests independent.
-public class TestData(ApiFixture fixture)
+// Small helpers to insert rows and call the API. By default each instance owns
+// a fresh facility with a unique id, which keeps tests independent.
+public class TestData(ApiFixture fixture, string? facilityId = null)
 {
     public static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    public string FacilityId { get; } = "T-" + Guid.NewGuid().ToString("N")[..8];
+    public string FacilityId { get; } = facilityId ?? "T-" + Guid.NewGuid().ToString("N")[..8];
 
     private int _nextPatientNumber = 1;
 
     public static DateOnly D(string isoDate) => DateOnly.Parse(isoDate);
 
+    // Creates the facility unless it already exists (the fixed clinician facilities are shared).
     public async Task<TestData> WithFacility()
     {
-        await Save(db => db.Facilities.Add(new Facility { Id = FacilityId, Name = "Test Clinic", District = "Test" }));
+        using var scope = fixture.Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CareLinkDbContext>();
+        if (await db.Facilities.FindAsync(FacilityId) is null)
+        {
+            db.Facilities.Add(new Facility { Id = FacilityId, Name = "Test Clinic", District = "Test" });
+            await db.SaveChangesAsync();
+        }
         return this;
     }
 
@@ -63,7 +70,14 @@ public class TestData(ApiFixture fixture)
         return patient;
     }
 
-    public HttpClient Client() => fixture.Factory.CreateClient();
+    // An API client sending the given bearer token (null: no Authorization header).
+    public HttpClient Client(string? token = ApiFixture.DistrictToken)
+    {
+        var client = fixture.Factory.CreateClient();
+        if (token is not null)
+            client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        return client;
+    }
 
     // GET /api/follow-up for this facility. extraQuery is appended as-is, e.g. "&status=missed".
     public async Task<FollowUpPage> GetFollowUp(string extraQuery = "")
