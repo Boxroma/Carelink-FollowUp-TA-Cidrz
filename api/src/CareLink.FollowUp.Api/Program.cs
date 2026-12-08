@@ -1,4 +1,7 @@
+using System.Text.Json;
+using CareLink.FollowUp.Api.Common;
 using CareLink.FollowUp.Api.Data;
+using CareLink.FollowUp.Api.FollowUp;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,9 +11,17 @@ var connectionString = builder.Configuration.GetConnectionString("CareLink")
 builder.Services.AddDbContext<CareLinkDbContext>(options =>
     options.UseNpgsql(connectionString).UseSnakeCaseNamingConvention());
 
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower);
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<CatClock>();
+builder.Services.AddScoped<FollowUpRepository>();
+
 var app = builder.Build();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapFollowUpEndpoints();
 
 app.Run();
 
