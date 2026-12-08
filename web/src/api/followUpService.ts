@@ -6,7 +6,7 @@ import type { ApiErrorEnvelope, Facility, FollowUpPage, FollowUpQuery } from './
 
 // A failed API call, in one shape whatever went wrong.
 export class ApiError extends Error {
-  // HTTP status, or 0 when the API could not be reached at all (offline, API down).
+  // HTTP status, or 0 when no response came back at all (offline, API down).
   status: number
   // The API's error code (e.g. "FORBIDDEN"), or "NETWORK_ERROR" / "BAD_RESPONSE".
   code: string
@@ -20,11 +20,9 @@ export class ApiError extends Error {
     this.code = code
     this.correlationId = correlationId
   }
-
-  get isNetworkError(): boolean {
-    return this.status === 0
-  }
 }
+
+const CANNOT_REACH = 'Cannot reach CareLink. Check the connection and try again.'
 
 // Sends one request and returns the parsed JSON body (or undefined for 204).
 // Every request carries the bearer token. Errors are always thrown as ApiError.
@@ -41,7 +39,7 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
     })
   } catch {
     // fetch only throws when no response came back at all.
-    throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach CareLink. Check the connection and try again.')
+    throw new ApiError(0, 'NETWORK_ERROR', CANNOT_REACH)
   }
 
   if (response.ok) {
@@ -53,6 +51,11 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
   const body = await response.json().catch(() => null) as ApiErrorEnvelope | null
   if (body?.error) {
     throw new ApiError(response.status, body.error.code, body.error.message, body.error.correlation_id)
+  }
+  // 502/503/504 without our error body come from a proxy or gateway in front of
+  // the API: for the user that is the same as the API being unreachable.
+  if ([502, 503, 504].includes(response.status)) {
+    throw new ApiError(response.status, 'NETWORK_ERROR', CANNOT_REACH)
   }
   throw new ApiError(response.status, 'BAD_RESPONSE', `CareLink returned an unexpected error (${response.status}).`)
 }

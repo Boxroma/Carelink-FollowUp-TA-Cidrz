@@ -1,4 +1,5 @@
-/* Base styles. Kept small and plain: no CSS framework to download on slow links. */
+/* Plain CSS, no framework: small to download and easy to follow.
+   Status colours are an extra cue only; every status also has a word and a shape. */
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -7,3 +8,34 @@ body {
   color: #1a1a1a;
   background: #fff;
 }
+
+.screen { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+
+/* A clearly visible focus ring, so keyboard users always know where they are. */
+:focus-visible { outline: 3px solid #0057b8; outline-offset: 2px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; margin-bottom: 1.5rem; }
+.field { display: flex; flex-direction: column; gap: 0.25rem; }
+fieldset.field { border: 1px solid #bbb; padding: 0.25rem 0.75rem 0.5rem; }
+.checkbox { display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 1rem; }
+select, button { font: inherit; padding: 0.35rem 0.6rem; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+.hint { color: #555; font-size: 0.875rem; }
+.field-error, .error { color: #a00000; }
+.error { border: 2px solid #a00000; padding: 0.75rem 1rem; }
+
+.follow-up-table { width: 100%; border-collapse: collapse; }
+.follow-up-table caption { text-align: left; font-weight: 600; padding-bottom: 0.5rem; }
+.follow-up-table th, .follow-up-table td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd; }
+.follow-up-table tbody th { font-weight: normal; }
+
+.status { font-weight: 600; white-space: nowrap; }
+.status-due_soon { color: #1d5e20; }
+.status-missed { color: #8a4b00; }
+.status-overdue { color: #a00000; }
+
+.pagination { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
+.pagination p { margin: 0; }
+.busy { opacity: 0.6; }

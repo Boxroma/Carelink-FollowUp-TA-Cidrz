@@ -1,8 +1,5 @@
-// Placeholder until the follow-up screen is built.
+import { FollowUpScreen } from './FollowUpScreen'
+
 export default function App() {
-  return (
-    <main>
-      <h1>CareLink Follow-Up</h1>
-    </main>
-  )
+  return <FollowUpScreen />
 }
