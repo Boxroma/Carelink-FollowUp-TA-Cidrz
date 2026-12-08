@@ -51,22 +51,26 @@ public static class FollowUpEndpoints
         if (!await repo.FacilityExists(query.FacilityId, ct))
             return ApiError.NotFound(http, $"facility '{query.FacilityId}' was not found");
 
-        var rows = await repo.GetPage(query, ct);
+        var (rows, total) = await repo.GetPage(query, ct);
 
         var items = rows.Select(r => new FollowUpItem(
             r.Id.ToString(), r.PatientNumber, r.FirstName, r.LastName, r.FacilityId, r.FacilityName,
             r.AppointmentDate, r.DaysOverdue, r.FollowUpStatus, r.PhoneNumber, r.LastContactAttempt?.UtcDateTime)).ToList();
-
-        // Known limitation: a page past the end has no rows, so total reads 0.
-        var total = rows.Count > 0 ? rows[0].Total : 0;
 
         return Results.Ok(new FollowUpPage(query.Page, query.PageSize, total, items));
     }
 
     public const int MaxNoteLength = 1000;
 
+    public const string IdempotencyHeader = "Idempotency-Key";
+
     // Records one contact attempt for a patient on the follow-up list. {id} is the
     // patient id returned by GET. Returns 204 with no body on success.
+    //
+    // Safe to replay: the client may send a UUID in the Idempotency-Key header,
+    // which becomes the contact attempt's id. Sending the same request again
+    // returns 204 without a second record; reusing the key for a different
+    // contact returns 409. The header is optional here (production would require it).
     private static async Task<IResult> RecordContactAttempt(
         string id, HttpContext http, FollowUpRepository repo, TimeProvider time,
         IOptions<JsonOptions> json, CancellationToken ct)
@@ -87,6 +91,15 @@ public static class FollowUpEndpoints
         }
 
         var errors = new List<string>();
+        var rawKey = http.Request.Headers[IdempotencyHeader].ToString();
+        Guid? idempotencyKey = null;
+        if (rawKey.Length > 0)
+        {
+            if (Guid.TryParse(rawKey, out var key))
+                idempotencyKey = key;
+            else
+                errors.Add($"{IdempotencyHeader} must be a UUID");
+        }
         if (body?.ContactedAt is null)
             errors.Add("contacted_at is required");
         else if (body.ContactedAt > time.GetUtcNow().AddMinutes(5))   // small allowance for clock drift
@@ -107,7 +120,12 @@ public static class FollowUpEndpoints
         if (!Access.CanWrite(http.User, facilityId))
             return ApiError.Forbidden(http, "You can only record contacts for your own facility's patients");
 
-        await repo.AddContactAttempt(patientId, body!.ContactedAt!.Value, body.Note, http.User.Identity!.Name!, ct);
-        return Results.NoContent();
+        var result = await repo.AddContactAttempt(idempotencyKey ?? Guid.NewGuid(), patientId,
+            body!.ContactedAt!.Value, body.Note, http.User.Identity!.Name!, ct);
+
+        return result == ContactResult.Conflict
+            ? ApiError.Create(http, StatusCodes.Status409Conflict, "IDEMPOTENCY_KEY_REUSED",
+                $"This {IdempotencyHeader} was already used for a different contact attempt")
+            : Results.NoContent();   // Created or Replayed: the caller sees the same answer
     }
 }

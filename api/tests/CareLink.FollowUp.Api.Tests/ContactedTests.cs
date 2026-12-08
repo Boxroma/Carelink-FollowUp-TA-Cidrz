@@ -128,6 +128,88 @@ public class ContactedTests(ApiFixture fixture)
         Assert.Equal("note must be at most 1000 characters", await ErrorMessage(response));
     }
 
+    // --- Replays (Idempotency-Key) ---
+
+    private async Task<int> ContactCount(Guid patientId)
+    {
+        using var scope = fixture.Factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<CareLinkDbContext>()
+            .ContactAttempts.CountAsync(c => c.PatientId == patientId);
+    }
+
+    private HttpClient ClinicianAWithKey(Guid key)
+    {
+        var client = Client(ApiFixture.ClinicianAToken);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", key.ToString());
+        return client;
+    }
+
+    [Fact]
+    public async Task Replaying_the_same_request_with_the_same_key_records_it_once()
+    {
+        var patient = await PatientAtClinicA();
+        var client = ClinicianAWithKey(Guid.NewGuid());
+
+        var first = await Post(client, patient.Id, ValidBody);
+        var replay = await Post(client, patient.Id, ValidBody);
+
+        Assert.Equal(HttpStatusCode.NoContent, first.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, replay.StatusCode);
+        Assert.Equal(1, await ContactCount(patient.Id));
+    }
+
+    [Fact]
+    public async Task Same_key_with_a_different_body_gets_409()
+    {
+        var patient = await PatientAtClinicA();
+        var client = ClinicianAWithKey(Guid.NewGuid());
+        await Post(client, patient.Id, ValidBody);
+
+        var response = await Post(client, patient.Id, new { contacted_at = "2026-10-06T07:30:00Z", note = "Different note" });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<ApiErrorEnvelope>(TestData.Json);
+        Assert.Equal("IDEMPOTENCY_KEY_REUSED", body!.Error.Code);
+        Assert.Equal(1, await ContactCount(patient.Id));
+    }
+
+    [Fact]
+    public async Task Same_key_for_a_different_patient_gets_409()
+    {
+        var first = await PatientAtClinicA();
+        var second = await PatientAtClinicA();
+        var client = ClinicianAWithKey(Guid.NewGuid());
+        await Post(client, first.Id, ValidBody);
+
+        var response = await Post(client, second.Id, ValidBody);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_a_key_each_request_is_a_new_contact_attempt()
+    {
+        var patient = await PatientAtClinicA();
+        var client = Client(ApiFixture.ClinicianAToken);
+
+        await Post(client, patient.Id, ValidBody);
+        await Post(client, patient.Id, ValidBody);
+
+        Assert.Equal(2, await ContactCount(patient.Id));
+    }
+
+    [Fact]
+    public async Task Key_that_is_not_a_uuid_gets_400()
+    {
+        var patient = await PatientAtClinicA();
+        var client = Client(ApiFixture.ClinicianAToken);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", "retry-1");
+
+        var response = await Post(client, patient.Id, ValidBody);
+
+        Assert.Equal("Idempotency-Key must be a UUID", await ErrorMessage(response));
+    }
+
     [Fact]
     public async Task Malformed_json_gets_400_with_the_error_shape()
     {

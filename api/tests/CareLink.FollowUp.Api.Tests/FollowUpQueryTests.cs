@@ -84,6 +84,17 @@ public class FollowUpQueryTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task A_page_past_the_end_is_empty_but_still_reports_the_total()
+    {
+        var t = await FacilityWithMixedPatients();
+
+        var page = await t.GetFollowUp("&page=5&page_size=3");
+
+        Assert.Empty(page.Items);
+        Assert.Equal(4, page.Total);
+    }
+
+    [Fact]
     public async Task Returns_the_last_contact_attempt()
     {
         var t = await new TestData(fixture).WithFacility();
