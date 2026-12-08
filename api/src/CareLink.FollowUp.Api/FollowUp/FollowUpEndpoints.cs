@@ -1,5 +1,8 @@
+using System.Text.Json;
 using CareLink.FollowUp.Api.Auth;
 using CareLink.FollowUp.Api.Common;
+using Microsoft.Extensions.Options;
+using JsonOptions = Microsoft.AspNetCore.Http.Json.JsonOptions;
 
 namespace CareLink.FollowUp.Api.FollowUp;
 
@@ -19,6 +22,9 @@ public record FollowUpItem(
 
 public record FollowUpPage(int Page, int PageSize, long Total, List<FollowUpItem> Items);
 
+// Body of POST /api/follow-up/{id}/contacted.
+public record ContactedRequest(DateTimeOffset? ContactedAt, string? Note);
+
 public static class FollowUpEndpoints
 {
     public static void MapFollowUpEndpoints(this IEndpointRouteBuilder app)
@@ -28,6 +34,7 @@ public static class FollowUpEndpoints
         var group = app.MapGroup("/api/follow-up")
             .RequireAuthorization(p => p.RequireRole(Roles.Clinician, Roles.DistrictOfficer));
         group.MapGet("/", GetFollowUpList);
+        group.MapPost("/{id}/contacted", RecordContactAttempt);
     }
 
     private static async Task<IResult> GetFollowUpList(
@@ -54,5 +61,53 @@ public static class FollowUpEndpoints
         var total = rows.Count > 0 ? rows[0].Total : 0;
 
         return Results.Ok(new FollowUpPage(query.Page, query.PageSize, total, items));
+    }
+
+    public const int MaxNoteLength = 1000;
+
+    // Records one contact attempt for a patient on the follow-up list. {id} is the
+    // patient id returned by GET. Returns 204 with no body on success.
+    private static async Task<IResult> RecordContactAttempt(
+        string id, HttpContext http, FollowUpRepository repo, TimeProvider time,
+        IOptions<JsonOptions> json, CancellationToken ct)
+    {
+        // District officers can read but never write; refuse before touching data.
+        if (!http.User.IsInRole(Roles.Clinician))
+            return ApiError.Forbidden(http, "Only clinicians can record contact attempts");
+
+        // Read the body by hand so malformed JSON gets our error shape, not the framework's.
+        ContactedRequest? body;
+        try
+        {
+            body = await http.Request.ReadFromJsonAsync<ContactedRequest>(json.Value.SerializerOptions, ct);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException)
+        {
+            return ApiError.Validation(http, "Request body must be JSON: { \"contacted_at\": \"<ISO timestamp>\", \"note\": \"<string>\" }");
+        }
+
+        var errors = new List<string>();
+        if (body?.ContactedAt is null)
+            errors.Add("contacted_at is required");
+        else if (body.ContactedAt > time.GetUtcNow().AddMinutes(5))   // small allowance for clock drift
+            errors.Add("contacted_at cannot be in the future");
+        if (body?.Note is { Length: > MaxNoteLength })
+            errors.Add($"note must be at most {MaxNoteLength} characters");
+        if (errors.Count > 0)
+            return ApiError.Validation(http, string.Join("; ", errors));
+
+        // A malformed id can't match a patient, so it is a 404 like any unknown id.
+        if (!Guid.TryParse(id, out var patientId))
+            return ApiError.NotFound(http, "patient was not found");
+
+        var facilityId = await repo.FindPatientFacility(patientId, ct);
+        if (facilityId is null)
+            return ApiError.NotFound(http, "patient was not found");
+
+        if (!Access.CanWrite(http.User, facilityId))
+            return ApiError.Forbidden(http, "You can only record contacts for your own facility's patients");
+
+        await repo.AddContactAttempt(patientId, body!.ContactedAt!.Value, body.Note, http.User.Identity!.Name!, ct);
+        return Results.NoContent();
     }
 }

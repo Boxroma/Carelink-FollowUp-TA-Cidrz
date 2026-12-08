@@ -23,6 +23,23 @@ public class FollowUpRepository(CareLinkDbContext db)
     public Task<bool> FacilityExists(string facilityId, CancellationToken ct) =>
         db.Facilities.AnyAsync(f => f.Id == facilityId, ct);
 
+    public Task<string?> FindPatientFacility(Guid patientId, CancellationToken ct) =>
+        db.Patients.Where(p => p.Id == patientId).Select(p => p.FacilityId).FirstOrDefaultAsync(ct);
+
+    public async Task AddContactAttempt(Guid patientId, DateTimeOffset contactedAt, string? note,
+        string recordedBy, CancellationToken ct)
+    {
+        db.ContactAttempts.Add(new ContactAttempt
+        {
+            Id = Guid.NewGuid(),
+            PatientId = patientId,
+            ContactedAt = contactedAt.ToUniversalTime(),   // Npgsql stores timestamptz as UTC
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            RecordedBy = recordedBy,
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
     // The whole follow-up rule runs in the database. Read top to bottom:
     //   latest     - each patient's latest visit on or before R (ties: most recently recorded)
     //                that set a next appointment; days_overdue = R - appointment date.
