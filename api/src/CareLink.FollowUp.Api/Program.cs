@@ -2,6 +2,7 @@ using System.Text.Json;
 using CareLink.FollowUp.Api.Auth;
 using CareLink.FollowUp.Api.Common;
 using CareLink.FollowUp.Api.Data;
+using CareLink.FollowUp.Api.Facilities;
 using CareLink.FollowUp.Api.FollowUp;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,7 @@ app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapFollowUpEndpoints();
+app.MapFacilityEndpoints();
 
 app.Run();
 
