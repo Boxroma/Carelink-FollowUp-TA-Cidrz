@@ -83,12 +83,18 @@ scripts/seed.sh 100000 400000
 | `dev-clinician-0207` | Clinician at FAC-0207, Kalemba Rural Health Centre |
 | `dev-district-officer` | District officer: reads every facility, cannot write |
 
-**Try the API directly.** The worked examples from section 15.5:
+**See the worked examples from section 15.5 through the API.** In the normal seed the six starter patients share their facilities with thousands of generated ones. Seeding with no generated data leaves only the starter data, and the call returns exactly the five listed patients (Chipo Zulu is not listed):
+
+```bash
+scripts/seed.sh 0 0
+```
 
 ```bash
 curl -H "Authorization: Bearer dev-clinician-0101" \
-  "http://localhost:5080/api/follow-up?facility_id=FAC-0101&reference_date=2026-10-06&status=overdue,missed,due_soon"
+  "http://localhost:5080/api/follow-up?facility_id=FAC-0101&reference_date=2026-10-06"
 ```
+
+The automated tests reproduce the same table (`FollowUpRuleTests.Worked_examples_from_section_15_5`). Run `scripts/seed.sh` again to get the generated data back.
 
 ```bash
 curl -i -X POST -H "Authorization: Bearer dev-clinician-0101" -H "Content-Type: application/json" \
