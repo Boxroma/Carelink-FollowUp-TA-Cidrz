@@ -11,7 +11,13 @@ echo "==> Creating the schema from the migrations"
 dotnet tool restore
 dotnet restore api   # dotnet ef builds without restoring, so fetch NuGet packages first
 # Development settings hold the local connection string (appsettings.Development.json).
-ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project api/src/CareLink.FollowUp.Api
+# On an empty database EF Core logs a harmless "Error" while looking for its
+# migrations table; that log category is silenced here. A real failure still
+# stops the script with an exception.
+# (`env` because shell variable names can't contain the dots in the setting name.)
+env ASPNETCORE_ENVIRONMENT=Development \
+    "Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command=None" \
+    dotnet ef database update --project api/src/CareLink.FollowUp.Api
 
 echo "==> Seeding data"
 scripts/seed.sh "${1:-10000}" "${2:-40000}"
