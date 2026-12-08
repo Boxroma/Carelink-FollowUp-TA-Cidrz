@@ -9,6 +9,7 @@ docker compose up -d --wait
 
 echo "==> Creating the schema from the migrations"
 dotnet tool restore
+dotnet restore api   # dotnet ef builds without restoring, so fetch NuGet packages first
 # Development settings hold the local connection string (appsettings.Development.json).
 ASPNETCORE_ENVIRONMENT=Development dotnet ef database update --project api/src/CareLink.FollowUp.Api
 
