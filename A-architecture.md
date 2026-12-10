@@ -1,6 +1,6 @@
 # A. Architecture: CareLink Follow-Up
 
-**In short:** ~400 well-connected facilities use the national services directly; ~1,100 intermittent or offline facilities run a **facility stack** (the same services in facility mode, on their existing CareLink server) that works offline and exchanges append-only events with national when connected.
+**In short:** ~400 well-connected facilities use national services directly; ~1,100 intermittent or offline facilities run a **facility stack** (the same services in facility mode, on their existing CareLink server) that works offline and syncs append-only events when connected.
 
 ```mermaid
 flowchart LR
@@ -63,14 +63,14 @@ flowchart LR
 - **Reconciliation:**
   - Clinical facts (visits, contact attempts) are **append-only events** with client-generated UUIDs, so replaying them is harmless and they never conflict.
   - The facility pushes its outbox in order; national applies each event once (by event id). The facility then pulls events meant for it (lab results, transfers, corrections) from its cursor.
-  - Edits to shared fields (phone, address) carry their base version. If national changed since, the edit goes to a **review queue** for the facility administrator; nothing is silently overwritten.
+  - Edits to shared fields (phone, address) carry their base version. Different fields merge; if the same field changed nationally, the edit goes to a **review queue** at the patient's facility (D2); nothing is silently overwritten.
 
 ## 3. API and integrations
 
-- **Versioned REST** (`/api/v1`), OpenAPI contracts, backward compatible for at least one release because facilities upgrade in waves.
+- **Versioned REST** (`/api/v1`; the slice keeps the contract's `/api/follow-up`), OpenAPI contracts, backward compatible for a release because facilities upgrade in waves.
 - **Sync API:** idempotent event batches, the same mechanism as the built `Idempotency-Key`.
 - **Laboratory:** FHIR results enter the lab integration service's inbox, deduplicated by lab id, and reach the patient's facility on its next sync.
-- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style). Retries and a dead-letter queue keep partner outages from blocking clinics.
+- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style). Retries and a dead-letter queue mean partner outages never block clinics.
 
 ## 4. Authentication and authorisation
 
@@ -98,22 +98,23 @@ flowchart LR
 | "Is our server OK?" | heartbeat, disk, age of last backup |
 | "Is anything waiting for us?" | open items in the conflict review queue |
 
-Each facility runs **local telemetry** (OpenTelemetry collector, Prometheus, Grafana), starting with one clinic dashboard for trained staff, expandable; metrics go to national when online.
+Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana): one clinic dashboard for trained staff at first, expandable; metrics reach national when online.
 
 ## 7. Deployment, data in-country
 
-- **National:** the government's in-country data centre plus a disaster-recovery site; containers on VMs; Postgres with a streaming replica; encrypted in-country backups. Nothing leaves the country, telemetry included.
-- **Facilities:** a Dockerised stack on the existing CareLink server. A deployment agent pulls **signed** releases and reports each step (downloaded, migrated, healthy) to a national rollout dashboard.
+- **National:** the government's in-country data centre plus a disaster-recovery site; containers on VMs; Postgres with a streaming replica; encrypted backups. Nothing leaves the country, telemetry included.
+- **Facilities:** a Dockerised stack on the existing CareLink server. A deployment agent pulls **signed** releases and reports each step to a national rollout dashboard.
+- **Phasing (9 engineers, 9 months):** first go-live ships only follow-up, sync and sign-in at pilot sites; more services split out once facility-server memory and support load are measured.
 - **Releases:** blue-green nationally; facilities in waves (5 pilots, 10%, all), outside clinic hours; feature flags; expand-then-contract migrations so versions coexist; automatic rollback on failed health checks.
 
 ## 8. Three largest technical risks
 
-1. **Sync bugs corrupt or duplicate clinical records.** Append-only events with client UUIDs and idempotent apply; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
-2. **Operating ~1,100 facility stacks** (updates, backups, security, memory of many services on old servers). Signed pull-based updates with progress tracking; backup and heartbeat checks nationally; full-disk encryption and remote revocation; a short runbook and trained staff; measure server memory before adding services.
+1. **Sync bugs corrupt or duplicate clinical records.** Idempotent apply of append-only events; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
+2. **Operating ~1,100 facility stacks** (updates, backups, security, memory on old servers). Signed pull-based updates with progress tracking; national backup and heartbeat checks; full-disk encryption and remote revocation; a short runbook and trained staff; phased services (section 7).
 3. **A slow list on old PCs and large facilities.** Database filtering and paging (built); a "latest visit" index; load tests at 10,000+ patients per facility; testing on a real 4 GB clinic PC.
 
 ## Trade-offs
 
-1. **Facility stack, not a browser-only offline app.** Facilities handling patient data must run for days offline with every PC seeing the same records. Per-PC browser caches can't share changes during an outage and spread sensitive data across shared machines. *Cost:* operating ~1,100 stacks (risk 2).
+1. **Facility stack, not a browser-only offline app.** Facilities must run for days offline with every PC seeing the same records. Per-PC browser caches can't share changes during an outage and spread sensitive data across shared machines. *Cost:* operating ~1,100 stacks (risk 2).
 2. **Append-only events with human review, not last-write-wins.** PC clocks drift, and silently overwriting a central correction is unacceptable for clinical data; events also give an audit trail. *Cost:* staff time on a conflict queue.
 3. **Outbox integration, not point-to-point calls.** A lab or reporting outage never blocks a clinic, and failures are visible. *Cost:* eventual consistency (results arrive minutes later) and a broker to run.
