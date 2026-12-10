@@ -3,45 +3,37 @@
 **In short:** ~400 well-connected facilities use national services directly; ~1,100 intermittent or offline facilities run a **facility stack** (the same services in facility mode, on their existing CareLink server) that works offline and syncs append-only events when connected.
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph WC["Well-connected facility (~400)"]
-    B1["Browser: React app<br/>read-only cache + queued contacts"]
+    B1["Browser: React app<br/>read-only cache, queued contacts"]
   end
 
   subgraph FS["Facility stack (~1,100 intermittent / offline sites)"]
-    B2["Clinic PCs (browser, LAN)"]
-    FGW["Gateway + local sign-in<br/>(synced staff accounts)"]
-    FSV["Services: patients, visits,<br/>follow-up, sync"]
-    FDB[("Postgres<br/>own patients")]
-    FOB["Outbox -> local broker"]
-    FAG["Deployment agent"]
-    FTEL["Telemetry: OTel, Prometheus,<br/>Grafana clinic dashboard"]
-    B2 --> FGW --> FSV --> FDB
-    FSV --> FOB
+    B2["Clinic PCs<br/>(browser on the LAN)"]
+    FSV["Gateway + local sign-in<br/>services: patients, visits, follow-up, sync"]
+    FDB[("Postgres: own patients<br/>+ outbox")]
+    FOPS["Deployment agent<br/>+ local telemetry"]
+    B2 --> FSV --> FDB
   end
 
-  subgraph NAT["National, in-country data centre (+ DR site)"]
-    GW["API gateway"]
-    KC["Keycloak (OIDC)"]
+  subgraph NAT["National: in-country data centre (+ DR site)"]
+    GW["API gateway<br/>+ Keycloak sign-in"]
     NSV["Services: patients, visits,<br/>follow-up, sync"]
-    BUS["Message broker (events)"]
-    INT["Integration services<br/>lab inbox, reporting outbox"]
     NDB[("Postgres + replica<br/>all facilities")]
-    REL["Release registry +<br/>rollout dashboard"]
-    NTEL["National telemetry"]
+    BUS["Message broker"]
+    INT["Integration services<br/>lab inbox, reporting outbox"]
+    OPS["Release registry, rollout<br/>dashboard, telemetry"]
     GW --> NSV --> NDB
-    NSV <--> BUS <--> INT
+    NSV --> BUS --> INT
   end
 
-  B1 -- "HTTPS REST /api/v1" --> GW
-  B1 -. "sign-in" .-> KC
-  FOB -- "event batches, idempotent<br/>(push and pull by cursor)" --> GW
-  KC -. "staff accounts + roles" .-> FGW
-  REL -. "signed images" .-> FAG
-  FAG -. "progress, health" .-> REL
-  FTEL -. "metrics when online" .-> NTEL
+  B1 -- "HTTPS REST" --> GW
+  FSV -- "event batches<br/>push and pull by cursor" --> GW
+  GW -. "staff accounts + roles" .-> FSV
+  OPS -. "signed releases" .-> FOPS
+  FOPS -. "progress, health, metrics" .-> OPS
   INT <-- "FHIR results" --> LAB["Laboratory system"]
-  INT -- "aggregates (DHIS2-style)" --> REP["National reporting platform"]
+  INT -- "aggregates, DHIS2-style" --> REP["National reporting platform"]
 ```
 
 ## 1. Components and communication
