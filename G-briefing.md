@@ -38,6 +38,7 @@ Each is far harder to undo than a late report.
 - *Consequences:*
   - The Ministry sees real data on its date.
   - First reports cover only the pilot facilities; full coverage takes six weeks.
+  - Supporting old and new software side by side adds some engineering work.
 
 ## Recommendation
 
