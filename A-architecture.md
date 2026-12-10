@@ -45,7 +45,7 @@ flowchart TB
   - follow-up (the built slice)
   - sync
   - lab integration and reporting integration
-- **Browser to services:** REST/JSON through a gateway (the Section B React client).
+- **Browser to services:** REST/JSON through a gateway.
 - **Service to service:** events. Each service writes its change and an event (`VisitRecorded`, `ContactAttemptRecorded`) in one transaction (transactional outbox), then publishes it to a broker. No shared tables.
 
 ## 2. Data: facility, national, reconciliation
@@ -54,7 +54,7 @@ flowchart TB
 - **Nationally:** every facility's records, for district and national views, reporting and patients who move.
 - **Reconciliation:**
   - Clinical facts (visits, contact attempts) are **append-only events** with client-generated UUIDs, so replaying them is harmless and they never conflict.
-  - The facility pushes its outbox in order; national applies each event once (by event id). The facility then pulls events meant for it (lab results, transfers, corrections) from its cursor.
+  - The facility pushes its outbox in order; national applies each event once (by event id). The facility then pulls events meant for it (lab results, transfers, corrections) from where it last stopped.
   - Edits to shared fields (phone, address) carry their base version. Different fields merge; if the same field changed nationally, the edit goes to a **review queue** at the patient's facility (D2); nothing is silently overwritten.
 
 ## 3. API and integrations
@@ -62,7 +62,7 @@ flowchart TB
 - **Versioned REST** (`/api/v1`; the slice keeps the contract's `/api/follow-up`), OpenAPI contracts, backward compatible for a release because facilities upgrade in waves.
 - **Sync API:** idempotent event batches, the same mechanism as the built `Idempotency-Key`.
 - **Laboratory:** FHIR results enter the lab integration service's inbox, deduplicated by lab id, and reach the patient's facility on its next sync.
-- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style). Retries and a dead-letter queue mean partner outages never block clinics.
+- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style). Retries, plus a queue for failed messages, mean partner outages never block clinics.
 
 ## 4. Authentication and authorisation
 
@@ -85,7 +85,7 @@ flowchart TB
 |---|---|
 | "Can we open the follow-up list?" | 95th-percentile load time under 2 s; error rate, per facility |
 | "Is our data reaching national?" | time since last successful sync; events waiting (alert after 24 h) |
-| "Are lab results coming in?" | inbox lag; dead-letter count |
+| "Are lab results coming in?" | inbox delay; failed-message count |
 | "Did today's update break anything?" | errors by version and facility during each rollout wave |
 | "Is our server OK?" | heartbeat, disk, age of last backup |
 | "Is anything waiting for us?" | open items in the conflict review queue |
@@ -97,12 +97,12 @@ Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana): one
 - **National:** the government's in-country data centre plus a disaster-recovery site; containers on VMs; Postgres with a streaming replica; encrypted backups. Nothing leaves the country, telemetry included.
 - **Facilities:** a Dockerised stack on the existing CareLink server. A deployment agent pulls **signed** releases and reports each step to a national rollout dashboard.
 - **Phasing (9 engineers, 9 months):** first go-live ships only follow-up, sync and sign-in at pilot sites; more services split out once facility-server memory and support load are measured.
-- **Releases:** blue-green nationally; facilities in waves (5 pilots, 10%, all), outside clinic hours; feature flags; expand-then-contract migrations so versions coexist; automatic rollback on failed health checks.
+- **Releases:** blue-green nationally; facilities in waves (5 pilots, 10%, all), outside clinic hours; feature flags; database changes that let old and new versions run side by side; automatic rollback on failed health checks.
 
 ## 8. Three largest technical risks
 
-1. **Sync bugs corrupt or duplicate clinical records.** Idempotent apply of append-only events; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
-2. **Operating ~1,100 facility stacks** (updates, backups, security, memory on old servers). Signed pull-based updates with progress tracking; national backup and heartbeat checks; full-disk encryption and remote revocation; a short runbook and trained staff; phased services (section 7).
+1. **Sync bugs corrupt or duplicate clinical records.** each event applied only once; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
+2. **Operating ~1,100 facility stacks** (updates, backups, security, memory on old servers). Signed, tracked updates; national backup and heartbeat checks; full-disk encryption and remote revocation; a short runbook and trained staff; phased services (section 7).
 3. **A slow list on old PCs and large facilities.** Database filtering and paging (built); a "latest visit" index; load tests at 10,000+ patients per facility; testing on a real 4 GB clinic PC.
 
 ## Trade-offs
