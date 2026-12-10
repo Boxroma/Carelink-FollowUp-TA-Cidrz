@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import type { FollowUpQuery, FollowUpStatus, SortOrder } from './api/types'
 import { DEV_USERS } from './auth/devUsers'
+import { DevUserPicker } from './components/DevUserPicker'
 import { ErrorMessage } from './components/ErrorMessage'
 import { FilterBar } from './components/FilterBar'
 import { FollowUpTable } from './components/FollowUpTable'
@@ -52,31 +53,51 @@ export function FollowUpScreen() {
   }
 
   return (
-    <main className="screen">
-      <h1>Follow-up list</h1>
+    <>
+      {/* Top bar: the product name, and (in development) who is signed in. */}
+      <header className="app-bar">
+        <p className="brand">
+          {/* A small cross mark drawn inline: no image to download. */}
+          <svg className="brand-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
+            <rect width="20" height="20" rx="5" fill="currentColor" />
+            <path d="M8.5 4.5h3v4h4v3h-4v4h-3v-4h-4v-3h4z" fill="#fff" />
+          </svg>
+          CareLink <span className="brand-product">Follow-Up</span>
+        </p>
+        <DevUserPicker users={DEV_USERS} token={token} onTokenChange={changeAndResetPage(setToken)} />
+      </header>
 
-      <FilterBar
-        users={DEV_USERS}
-        token={token}
-        onTokenChange={changeAndResetPage(setToken)}
-        facilities={facilities.state}
-        facilityId={facility?.facility_id ?? ''}
-        onFacilityChange={changeAndResetPage(setChosenFacilityId)}
-        onRetryFacilities={facilities.retry}
-        statuses={statuses}
-        onStatusesChange={changeAndResetPage(setStatuses)}
-        sort={sort}
-        onSortChange={changeAndResetPage(setSort)}
-      />
+      <main className="screen">
+        <div className="page-head">
+          <h1>Follow-up list</h1>
+          {/* Which facility this list is for, readable at a glance under the title. */}
+          {facility && (
+            <p className="page-subtitle">
+              {facility.name} <span className="muted">· {facility.facility_id} · {facility.district}</span>
+            </p>
+          )}
+        </div>
 
-      <section aria-labelledby="results-heading" className="results">
-        <h2 id="results-heading">Patients</h2>
-        {renderResults()}
-      </section>
+        <FilterBar
+          facilities={facilities.state}
+          facilityId={facility?.facility_id ?? ''}
+          onFacilityChange={changeAndResetPage(setChosenFacilityId)}
+          onRetryFacilities={facilities.retry}
+          statuses={statuses}
+          onStatusesChange={changeAndResetPage(setStatuses)}
+          sort={sort}
+          onSortChange={changeAndResetPage(setSort)}
+        />
 
-      {/* Polite live region: read out after the current speech, never shown on screen. */}
-      <p role="status" className="visually-hidden">{announcement}</p>
-    </main>
+        <section aria-labelledby="results-heading" className="results">
+          <h2 id="results-heading">Patients</h2>
+          {renderResults()}
+        </section>
+
+        {/* Polite live region: read out after the current speech, never shown on screen. */}
+        <p role="status" className="visually-hidden">{announcement}</p>
+      </main>
+    </>
   )
 
   // One of: loading, error with retry, empty, or the table with paging.
@@ -84,7 +105,7 @@ export function FollowUpScreen() {
   function renderResults() {
     // The facility field shows that error and its retry button.
     if (facilities.state.kind === 'error') {
-      return <p>The follow-up list will load once the facilities have loaded.</p>
+      return <p className="note">The follow-up list will load once the facilities have loaded.</p>
     }
     if (list.state.kind === 'error') {
       return <ErrorMessage error={list.state.error} onRetry={list.retry} />
@@ -96,18 +117,22 @@ export function FollowUpScreen() {
     const data = list.state.kind === 'loaded' ? list.state.data : list.state.previous
 
     // Nothing to show yet: facilities still loading, or the very first list request.
-    if (!facility || !data) {
-      return <p role="status">Loading the follow-up list…</p>
+    if (!facility || !data || (loading && data.items.length === 0)) {
+      return (
+        <>
+          <p role="status" className="busy-note">Loading the follow-up list…</p>
+          <SkeletonRows />
+        </>
+      )
     }
     if (data.items.length === 0) {
-      return loading
-        ? <p role="status">Loading the follow-up list…</p>
-        : <p role="status">No patients need follow-up with these filters.</p>
+      return <p role="status" className="empty">No patients need follow-up with these filters.</p>
     }
 
     return (
       <>
-        {loading && <p role="status">Loading the follow-up list…</p>}
+        {/* Shown beside the "Patients" heading (see .busy-note), so the table does not move. */}
+        {loading && <p role="status" className="busy-note">Loading the follow-up list…</p>}
         {/* aria-busy tells assistive technology this content is about to be replaced. */}
         <div aria-busy={loading} className={loading ? 'busy' : undefined}>
           <FollowUpTable
@@ -122,4 +147,17 @@ export function FollowUpScreen() {
       </>
     )
   }
+}
+
+// Grey placeholder rows shown on the first load, so the page keeps its shape
+// instead of jumping when the table arrives. Decoration only (aria-hidden):
+// the "Loading…" message above is what screen readers hear.
+function SkeletonRows() {
+  return (
+    <div className="skeleton" aria-hidden="true">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="skeleton-row" />
+      ))}
+    </div>
+  )
 }

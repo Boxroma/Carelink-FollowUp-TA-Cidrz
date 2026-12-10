@@ -16,42 +16,65 @@ interface Props {
 // The list itself, as a real <table>: screen readers can move by row and
 // column and hear each cell's header. Purely presentational: it gets data
 // through props and never calls the API.
+//
+// On narrow screens the CSS shows each row as a card. Changing a table's CSS
+// display makes some browsers forget it is a table, so the table roles are
+// also written out explicitly (role="row", role="cell", ...). data-label gives
+// each cell the column name to show on the card.
 export function FollowUpTable({ items, facilityName, sort, onMarkContacted, contacts = {} }: Props) {
   return (
-    <table className="follow-up-table">
+    <table className="follow-up-table" role="table">
       <caption>Patients needing follow-up at {facilityName}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Patient</th>
-          <th scope="col">Status</th>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Patient</th>
+          <th scope="col" role="columnheader">Status</th>
           {/* aria-sort tells assistive technology which column the list is sorted by. */}
-          <th scope="col" aria-sort={sort === 'days_overdue_desc' ? 'descending' : 'ascending'}>
+          <th
+            scope="col"
+            role="columnheader"
+            aria-sort={sort === 'days_overdue_desc' ? 'descending' : 'ascending'}
+          >
             Days overdue
           </th>
-          <th scope="col">Appointment</th>
-          <th scope="col">Phone</th>
-          <th scope="col">Last contact</th>
-          {onMarkContacted && <th scope="col">Action</th>}
+          <th scope="col" role="columnheader">Appointment</th>
+          <th scope="col" role="columnheader">Phone</th>
+          <th scope="col" role="columnheader">Last contact</th>
+          {onMarkContacted && <th scope="col" role="columnheader">Action</th>}
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {items.map((p) => (
           // The patient id is the key, never the array index, so React keeps
           // each row tied to the right patient when the list changes.
-          <tr key={p.id}>
-            <th scope="row">
-              {p.first_name} {p.last_name}
-              <span className="hint"> {p.patient_number}</span>
+          <tr key={p.id} role="row">
+            <th scope="row" role="rowheader">
+              <span className="patient-name">
+                {p.first_name} {p.last_name}
+              </span>
+              <span className="patient-number"> {p.patient_number}</span>
             </th>
-            <td>
+            <td role="cell" data-label="Status">
               <StatusBadge status={p.follow_up_status} />
             </td>
-            <td>{describeDaysOverdue(p.days_overdue)}</td>
-            <td>{formatDate(p.appointment_date)}</td>
-            <td>{p.phone_number ?? 'No phone'}</td>
-            <td>{p.last_contact_attempt ? formatDateTime(p.last_contact_attempt) : 'Not contacted'}</td>
+            <td role="cell" data-label="Days overdue" className="nowrap">
+              {describeDaysOverdue(p.days_overdue)}
+            </td>
+            <td role="cell" data-label="Appointment" className="nowrap">
+              {formatDate(p.appointment_date)}
+            </td>
+            <td role="cell" data-label="Phone" className="nowrap">
+              {p.phone_number ?? <span className="muted">No phone</span>}
+            </td>
+            <td role="cell" data-label="Last contact">
+              {p.last_contact_attempt ? (
+                formatDateTime(p.last_contact_attempt)
+              ) : (
+                <span className="muted">Not contacted</span>
+              )}
+            </td>
             {onMarkContacted && (
-              <td>
+              <td role="cell" className="action-cell">
                 <ContactButton item={p} state={contacts[p.id]} onClick={() => onMarkContacted(p)} />
               </td>
             )}
@@ -74,6 +97,7 @@ function ContactButton({ item, state, onClick }: { item: FollowUpItem; state?: C
           focus while it saves. Clicks are simply ignored until the save finishes. */}
       <button
         type="button"
+        className="button-secondary"
         onClick={() => !state?.saving && onClick()}
         aria-disabled={state?.saving || undefined}
         aria-describedby={state?.error ? errorId : undefined}
