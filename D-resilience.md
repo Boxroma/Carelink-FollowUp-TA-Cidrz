@@ -9,18 +9,16 @@ Builds on [A-architecture.md](A-architecture.md): facilities with unreliable int
 **In short:** every record gets a unique id when it is saved, so the server recognises one it has already received.
 
 - **New records** (patient, visit, contact attempt) get a UUID when the clinician presses Save. A new id is saved; a known id with the same details gets "already saved"; a known id with *different* details is refused (409).
-- **Changes** (for example, a new phone number) carry an **idempotency key**. The server remembers each key and its result, so a change is never applied twice.
-- **Batches are answered record by record** (*saved*, *already saved* or *rejected*), so a batch cut off by a timeout can safely be sent again in full.
+- **Changes** (for example, a new phone number) carry an **idempotency key**; the server remembers each key's result, so a change is never applied twice.
+- **Batches are answered record by record** (*saved*, *already saved*, *rejected*), so a batch cut off by a timeout can be resent in full.
 - **Already built** for "Mark contacted", with tests.
-- **Two people registering the same patient** get different ids, so this can't catch it. A new patient matching an existing one (name, date of birth, sex) shows staff the matches before saving.
+- **Two people registering the same patient** get different ids, so registration shows staff any existing matches (name, date of birth, sex) before saving.
 
 ### 2. What the client must do
 
-- Create the id **when the clinician saves**, and store it with the queued record so it survives a restart.
-- **Reuse the same id on every retry.**
-- **Send in order** per patient (patient before visits), and treat *already saved* as success.
-- Wait longer before each retry; on a 409, stop and list the record for staff to review.
-- Remove a record from the queue only once the server has clearly accepted or rejected it.
+- Create the id **when the clinician saves**, store it with the queued record, and **reuse it on every retry**.
+- **Send in order** per patient (patient before visits), backing off between retries; treat *already saved* as success and send a 409 to staff for review.
+- Remove a record from the queue only once the server has accepted or rejected it.
 
 ### 3. How long the server keeps this information
 
@@ -32,8 +30,7 @@ Builds on [A-architecture.md](A-architecture.md): facilities with unreliable int
 
 1. **Stop new duplicates first** by releasing the safe API and client.
 2. **Duplicate visits:** a job marks visits for the same patient with the same date, type and next appointment, saved minutes apart, as **suspected duplicates**. Facility staff confirm each; a confirmed duplicate is **cancelled, never deleted**, recording who confirmed it and which visit was kept.
-3. **Duplicate patients are never merged automatically,** because a wrong merge mixes two people's medical histories. The system lists likely pairs; a records officer checks each. **Merging links rather than deletes:** the duplicate points to the record kept, its visits move across, and both records stay. Every merge is logged, can be undone, and is passed to the lab and reporting systems.
-4. **Track progress:** each facility's count of suspected duplicates is reviewed weekly until it reaches zero.
+3. **Duplicate patients are never merged automatically,** because a wrong merge mixes two people's medical histories. A records officer checks each likely pair. **Merging links rather than deletes:** the duplicate points to the record kept, its visits move across, and both records stay. Every merge is logged, can be undone, and is passed to the lab and reporting systems.
 
 ## D2. Working through an outage
 
@@ -41,23 +38,23 @@ Builds on [A-architecture.md](A-architecture.md): facilities with unreliable int
 
 **In short:** nothing is overwritten without a person deciding. Changes that don't clash are combined automatically.
 
-**What happens:** on Monday a clinician changes the patient's phone number offline; the facility server notes which version of the record the change started from. On Tuesday national changes the same record. On Wednesday national compares the two changes **field by field**:
+**What happens:** Monday's offline edit (say, a phone number) records which version it started from. On Wednesday national compares it with Tuesday's change **field by field**:
 
-- **Different fields:** both are kept, and the combined record goes back to the facility. Nobody is interrupted.
+- **Different fields:** both are kept, automatically.
 - **The same field:** Tuesday's value stays for now; Monday's is held as a **conflict** for the facility to resolve.
 - **Clinical records never conflict:** a visit recorded on Monday is simply added.
 
-**What the user sees:** the field marked **"pending review"**, and for the clinician who made the edit: *"Your change to phone number conflicts with a change made centrally on Tuesday,"* with both values, who made each and when.
+**What the user sees:** the field marked **"pending review"**; the clinician who made the edit sees both values, who made each and when.
 
 **Who decides:** the patient's own facility: a clinician for clinical details, the facility administrator for personal details such as phone and address. The decision and both values are recorded; no distant team decides about a patient it has never seen.
 
 ### Question 4: Protecting sensitive data on a shared clinic computer
 
-**In short:** keep patient data off shared computers wherever possible, and lock down what must be there.
+**In short:** keep patient data off shared computers, and lock down what must be there.
 
-- **Patient data stays on the facility server,** reached over an encrypted connection. Its disk is encrypted, it backs up (encrypted) to national, and it can be shut off remotely if stolen.
+- **Patient data stays on the facility server,** reached over an encrypted connection; its disk and backups are encrypted, and it can be shut off remotely if stolen.
 - **Every member of staff has their own account,** never a shared login. The screen locks after 5 idle minutes (PIN to unlock), signing out clears the browser, and every record opened is logged.
-- **At well-connected sites, the browser keeps an offline copy of the follow-up list only,** encrypted with a key made from the user's PIN: it survives a power cut but stays locked until that user unlocks it, and is deleted after 7 days.
+- **At well-connected sites, the browser keeps an offline copy of the follow-up list only,** encrypted with a key from the user's PIN and deleted after 7 days.
 
 **What I refuse to store on clinic computers:**
 

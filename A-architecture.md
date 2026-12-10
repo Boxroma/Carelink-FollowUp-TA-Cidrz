@@ -1,6 +1,6 @@
 # A. Architecture: CareLink Follow-Up
 
-**In short:** ~400 well-connected facilities use national services directly; ~1,100 intermittent or offline facilities run a **facility stack** (the same services in facility mode, on their existing CareLink server) that works offline and syncs append-only events when connected.
+**In short:** ~400 well-connected facilities use national services directly; ~1,100 intermittent or offline facilities run a **facility stack** (the same services, on their existing CareLink server) that works offline and syncs append-only events.
 
 ```mermaid
 flowchart TB
@@ -41,7 +41,7 @@ flowchart TB
 - **One codebase, two deployment profiles.** The same images run nationally and at facilities; configuration enables facility mode (local database, sync, local sign-in). The follow-up rule exists once.
 - **Services**, each owning its data: patient registry, visits, follow-up (the built slice), sync, lab integration, reporting integration.
 - **Browser to services:** REST/JSON through a gateway.
-- **Service to service:** events. Each service writes its change and an event (`VisitRecorded`, `ContactAttemptRecorded`) in one transaction (transactional outbox), then publishes it to a broker. No shared tables.
+- **Service to service:** events. Each service writes its change and an event (`VisitRecorded`) in one transaction (transactional outbox), then publishes it to a broker. No shared tables.
 
 ## 2. Data: facility, national, reconciliation
 
@@ -57,7 +57,7 @@ flowchart TB
 - **Versioned REST** (`/api/v1`; the slice keeps the contract's `/api/follow-up`), OpenAPI contracts, backward compatible for a release because facilities upgrade in waves.
 - **Sync API:** idempotent event batches, the same mechanism as the built `Idempotency-Key`.
 - **Laboratory:** FHIR results enter the lab integration service's inbox, deduplicated by lab id, and reach the patient's facility on its next sync.
-- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style). Retries, plus a queue for failed messages, mean partner outages never block clinics.
+- **Reporting:** aggregates computed nationally, pushed on a schedule from an outbox (DHIS2-style), with retries and a failed-message queue.
 
 ## 4. Authentication and authorisation
 
@@ -67,21 +67,21 @@ flowchart TB
   - **Facility administrator:** manages local staff, the conflict queue and stack health.
   - **District officer:** reads the facilities in their district.
   - **National user:** aggregates; reading identifiable records is audited.
-- **Offline:** each facility stack holds a synced copy of its staff (hashed credentials, roles) and signs short-lived local tokens. Offline sign-in needs an account synced within **7 days**; revocations apply on the next sync; national re-checks every replicated write.
+- **Offline:** each facility stack holds a synced copy of its staff (hashed credentials, roles) and signs short-lived local tokens. Offline sign-in needs an account synced within **7 days**; revocations apply on the next sync; national re-checks every synced write.
 
 ## 5. Client behaviour when offline for days
 
-- **Facility-stack clinics** keep full read and write over the LAN; a banner shows *"Last sent to national: Tuesday 14:02, 23 records waiting."*
-- **Well-connected clinics** that lose their link get a read-only cached list, with contact attempts queued under idempotency keys. Repeated outages move a facility to a facility stack.
+- **Facility-stack clinics** keep full read and write over the LAN; a banner shows *"Last sent to national: Tuesday 14:02, 23 waiting."*
+- **Well-connected clinics** that lose their link get a read-only cached list, with contact attempts queued under idempotency keys.
 
 ## 6. Monitoring, in clinic terms
 
 | A clinic would ask | Measured as |
 |---|---|
-| "Can we open the follow-up list?" | 95th-percentile load time under 2 s; error rate, per facility |
-| "Is our data reaching national?" | time since last successful sync; events waiting (alert after 24 h) |
+| "Can we open the follow-up list?" | 95th-percentile load under 2 s; errors, per facility |
+| "Is our data reaching national?" | time since last sync; events waiting (alert after 24 h) |
 | "Are lab results coming in?" | inbox delay; failed-message count |
-| "Did today's update break anything?" | errors by version and facility during each rollout wave |
+| "Did today's update break anything?" | errors by version during each wave |
 | "Is our server OK?" | heartbeat, disk, age of last backup |
 | "Is anything waiting for us?" | open items in the conflict review queue |
 
@@ -89,19 +89,19 @@ Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana) with
 
 ## 7. Deployment, data in-country
 
-- **National:** the government's in-country data centre plus a disaster-recovery site; containers on VMs; Postgres with a streaming replica; encrypted backups. Nothing leaves the country, telemetry included.
-- **Facilities:** a Dockerised stack on the existing CareLink server. A deployment agent pulls **signed** releases and reports each step to a national rollout dashboard.
-- **Phasing (9 engineers, 9 months):** first go-live ships only follow-up, sync and sign-in at pilot sites; more services split out once facility-server memory and support load are measured.
-- **Releases:** blue-green nationally; facilities in waves (5 pilots, 10%, all), outside clinic hours; feature flags; database changes that let old and new versions run side by side; automatic rollback on failed health checks.
+- **National:** the government's in-country data centre plus a disaster-recovery site; containers on VMs; replicated Postgres; encrypted backups. Nothing leaves the country, telemetry included.
+- **Facilities:** a Dockerised stack on the existing CareLink server; an agent pulls **signed** releases and reports progress to national.
+- **Phasing (9 engineers, 9 months):** first go-live ships only follow-up, sync and sign-in at pilot sites; more services follow once server memory and support load are measured.
+- **Releases:** blue-green nationally; facilities in waves (5 pilots, 10%, all) outside clinic hours; feature flags; backward-compatible database changes; automatic rollback on failed health checks.
 
 ## 8. Three largest technical risks
 
 1. **Sync bugs corrupt or duplicate clinical records.** Each event applied only once; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
 2. **Operating ~1,100 facility stacks** (updates, backups, security, old servers). Signed, tracked updates; national backup and heartbeat checks; disk encryption and remote revocation; a short runbook; phased services (section 7).
-3. **A slow list on old PCs and large facilities.** Database filtering and paging (built); a "latest visit" index; load tests at 10,000+ patients per facility; testing on a real 4 GB clinic PC.
+3. **A slow list on old PCs and large facilities.** Database filtering and paging (built); a "latest visit" index; load tests at 10,000+ patients; a real 4 GB clinic PC.
 
 ## Trade-offs
 
 1. **Facility stack, not a browser-only offline app.** Facilities must work offline for days with every PC seeing the same records; per-PC browser caches can't share changes and spread sensitive data across shared machines. *Cost:* operating ~1,100 stacks (risk 2).
 2. **Append-only events with human review, not last-write-wins.** PC clocks drift, and silently overwriting a central correction is unacceptable for clinical data; events also give an audit trail. *Cost:* staff time on a conflict queue.
-3. **Outbox integration, not point-to-point calls.** A lab or reporting outage never blocks a clinic, and failures are visible. *Cost:* eventual consistency (results arrive minutes later) and a broker to run.
+3. **Outbox integration, not point-to-point calls.** A lab or reporting outage never blocks a clinic. *Cost:* results arrive minutes later, and a broker to run.
