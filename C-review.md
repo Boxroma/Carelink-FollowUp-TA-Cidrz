@@ -120,7 +120,7 @@ public class PatientService
 
     // NOT FIXED HERE (findings 7 and 8, major): one query per patient, checks any visit
     // rather than the latest, and uses server-local time. Replace with one SQL query
-    // like the one in api/.../FollowUpRepository.cs.
+    // like the one in src/api/.../FollowUpRepository.cs.
     public List<Patient> DueForFollowUp(string facility) { /* unchanged */ }
 }
 ```

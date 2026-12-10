@@ -13,16 +13,31 @@ A thin working slice of CareLink Follow-Up: the follow-up API (C# / .NET 10, Pos
 | [G-briefing.md](G-briefing.md) | G: executive briefing |
 | [declaration.md](declaration.md) | Tool-use declaration |
 
+## Project layout
+
+```text
+src/
+  api/                           .NET solution (CareLink.FollowUp.slnx)
+    src/CareLink.FollowUp.Api/   the API, with its EF Core migrations
+    tests/                       API tests (xUnit + Testcontainers)
+    seed/seed.sql                seed script
+  web/                           the React screen and its tests
+scripts/                         setup, seed, test and slide-rendering scripts
+slides/                          HTML source of E-presentation.pdf
+docker-compose.yml               PostgreSQL for development
+*.md, E-presentation.pdf         the written sections (table above)
+```
+
 ## What I built
 
-**API** (`api/`)
+**API** (`src/api/`)
 - `GET /api/follow-up`: the follow-up list. The whole rule runs in one SQL query in the database: filter by facility and status, `overdue_days`, `reference_date`, sort by days overdue, paging with a total.
 - `POST /api/follow-up/{id}/contacted`: records a contact attempt and returns 204. It is **safe to replay**: an optional `Idempotency-Key` header (a UUID) becomes the contact attempt's id, so a retried request is recorded once. The same key with a different body gets 409.
 - `GET /api/facilities` (added): the facilities the caller may view, for the screen's dropdown.
 - Migration from empty (EF Core), SQL seed script (100,000 patients and 400,000 visits in about 6 seconds), 64 automated tests against a real Postgres.
 - Role-based access, one error shape for every error, JSON logs with a correlation id.
 
-**Screen** (`web/`)
+**Screen** (`src/web/`)
 - Follow-up list with facility, status and sort filters, Previous/Next paging, loading, empty and error states with retry, and a "Mark contacted" button for clinicians.
 - A development-only "Signed in as" picker to switch between a clinician and a district officer and see the role rules work.
 
@@ -57,10 +72,10 @@ cd carelink-follow-up
 scripts/setup.sh
 
 # 2. Start the API (http://localhost:5080). Leave it running.
-dotnet run --project api/src/CareLink.FollowUp.Api --launch-profile http
+dotnet run --project src/api/src/CareLink.FollowUp.Api --launch-profile http
 
 # 3. In a second terminal, start the screen and open http://localhost:5173
-npm run dev --prefix web
+npm run dev --prefix src/web
 ```
 
 **Run all the tests** (Docker must be running; the API tests start their own database):

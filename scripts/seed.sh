@@ -9,4 +9,4 @@ VISITS="${2:-40000}"
 
 cd "$(dirname "$0")/.."
 docker compose exec -T db psql -U carelink -d carelink \
-  -v patients="$PATIENTS" -v visits="$VISITS" -f - < api/seed/seed.sql
+  -v patients="$PATIENTS" -v visits="$VISITS" -f - < src/api/seed/seed.sql
