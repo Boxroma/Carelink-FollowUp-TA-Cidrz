@@ -34,7 +34,7 @@ slides/                          HTML source of E-presentation.pdf
 - `GET /api/follow-up`: the follow-up list. The whole rule runs in one SQL query in the database: filter by facility and status, `overdue_days`, `reference_date`, sort by days overdue, paging with a total.
 - `POST /api/follow-up/{id}/contacted`: records a contact attempt and returns 204. It is **safe to replay**: an optional `Idempotency-Key` header (a UUID) becomes the contact attempt's id, so a retried request is recorded once. The same key with a different body gets 409.
 - `GET /api/facilities` (added): the facilities the caller may view, for the screen's dropdown.
-- Migration from empty (EF Core), SQL seed script (100,000 patients and 400,000 visits in about 6 seconds), 64 automated tests against a real Postgres.
+- Migration from empty (EF Core), SQL seed script (100,000 patients and 400,000 visits in about 10 seconds; the list then answers in 30–60 ms per page), 64 automated tests against a real Postgres.
 - Role-based access, one error shape for every error, JSON logs with a correlation id.
 
 **Screen** (`src/web/`)
@@ -196,6 +196,7 @@ Not yet tested (next): that status is never shown by colour alone, that filters 
 4. **Rate limiting** per user (429), and making `Idempotency-Key` required for all writes.
 5. **Load test** the list query at full volume and many facilities. Add a denormalised "current appointment" column or a materialised view only if the numbers demand it.
 6. **OpenAPI** generated from the API, with TypeScript types generated from it, instead of hand-written types.
+7. **A sync service prototype:** outbox and idempotent batch apply between one facility stack and national, with tests that drop, replay and reorder batches. It is the biggest risk in Section A, so it deserves early proof.
 
 ## Use of AI
 
