@@ -22,9 +22,9 @@ src/
     tests/                       API tests (xUnit + Testcontainers)
     seed/seed.sql                seed script
   web/                           the React screen and its tests
+  docker-compose.yml             PostgreSQL for development
 scripts/                         setup, seed, test and slide-rendering scripts
 slides/                          HTML source of E-presentation.pdf
-docker-compose.yml               PostgreSQL for development
 *.md, E-presentation.pdf         the written sections (table above)
 ```
 
@@ -118,7 +118,7 @@ curl -i -X POST -H "Authorization: Bearer dev-clinician-0101" -H "Content-Type: 
   "http://localhost:5080/api/follow-up/<id from the list>/contacted"
 ```
 
-Stop the database with `docker compose down` (add `-v` to delete its data).
+Stop the database with `docker compose -f src/docker-compose.yml down` (add `-v` to delete its data).
 
 ## Assumptions
 

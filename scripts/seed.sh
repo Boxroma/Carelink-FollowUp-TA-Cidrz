@@ -8,5 +8,5 @@ PATIENTS="${1:-10000}"
 VISITS="${2:-40000}"
 
 cd "$(dirname "$0")/.."
-docker compose exec -T db psql -U carelink -d carelink \
+docker compose -f src/docker-compose.yml exec -T db psql -U carelink -d carelink \
   -v patients="$PATIENTS" -v visits="$VISITS" -f - < src/api/seed/seed.sql

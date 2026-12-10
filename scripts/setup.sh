@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "==> Starting Postgres (docker compose)"
-docker compose up -d --wait
+docker compose -f src/docker-compose.yml up -d --wait
 
 echo "==> Creating the schema from the migrations"
 dotnet tool restore

@@ -1,4 +1,9 @@
 # Local development database only. The credentials are throwaway dev values.
+# Run from the repository root: docker compose -f src/docker-compose.yml up -d
+
+# A fixed project name, so containers and volumes don't depend on the folder name.
+name: carelink-followup
+
 services:
   db:
     image: postgres:17
