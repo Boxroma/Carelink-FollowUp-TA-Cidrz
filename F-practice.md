@@ -3,7 +3,7 @@
 **The two changes I would push for first:**
 
 1. **Every change goes through one gate: pull request, review, CI with tests we trust.** No more direct production fixes; emergencies use the same fast pipeline and are reviewed afterwards. Flaky tests are quarantined, and every defect fix adds a test. *Why:* it tackles the weekly regressions and untraceable server edits together, with no delivery freeze.
-2. **Automated, smaller, frequent releases** with a scripted deploy, canary group and one-step rollback. *Why:* a three-day release plus hotfix makes every release risky; routine small releases are what will change how programme teams see us.
+2. **Automated, smaller, frequent releases** with a scripted deploy, a small pilot group first, and one-step rollback. *Why:* a three-day release plus hotfix makes every release risky; routine small releases are what will change how programme teams see us.
 
 **What I do myself:**
 - Weeks 1–2: listen and measure, with every engineer, QA, the business analyst and two programme leads.
