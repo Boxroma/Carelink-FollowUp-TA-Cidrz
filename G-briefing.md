@@ -34,7 +34,7 @@ Each is far harder to undo than a late report.
   - The field goes live on the national system.
   - A pilot group of facilities is upgraded and starts collecting it.
   - The security review runs alongside; the outside connection opens only after it passes.
-- *Weeks 3–6:* remaining facilities upgrade in checked waves. Older software keeps working until every site has moved.
+- *Weeks 3–6:* remaining facilities upgrade in waves, each checked before the next. Older software keeps working until every site has moved.
 - *Consequences:*
   - The Ministry sees real data on its date.
   - First reports cover only the pilot facilities; full coverage takes six weeks.
