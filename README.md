@@ -16,17 +16,20 @@ A thin working slice of CareLink Follow-Up: the follow-up API (C# / .NET 10, Pos
 ## Project layout
 
 ```text
-src/
+src/                             all source code
   api/                           .NET solution (CareLink.FollowUp.slnx)
     src/CareLink.FollowUp.Api/   the API, with its EF Core migrations
     tests/                       API tests (xUnit + Testcontainers)
     seed/seed.sql                seed script
-  web/                           the React screen and its tests
+  web/                           the React screen; its tests sit beside it (*.test.tsx)
+  scripts/                       setup, seed, test and slide-rendering scripts
+  slides/                        HTML source of E-presentation.pdf
   docker-compose.yml             PostgreSQL for development
-scripts/                         setup, seed, test and slide-rendering scripts
-slides/                          HTML source of E-presentation.pdf
 *.md, E-presentation.pdf         the written sections (table above)
+global.json, dotnet-tools.json   .NET SDK pin and the EF Core tool (must stay at the root)
 ```
+
+Tests sit next to the code they test, as is usual for .NET and Vite projects. See [Tests](#tests) for what they cover and the one command that runs them all.
 
 ## What I built
 
@@ -62,14 +65,14 @@ Rejected alternatives and the reasons are in [A-architecture.md](A-architecture.
 
 ## Run it from a clean machine
 
-**You need:** Docker (running), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.400 or newer (pinned in `global.json`; older 10.0 SDKs are refused), and Node.js 22.12 or newer. macOS, Linux or Windows (use Git Bash or WSL for the `scripts/*.sh` files).
+**You need:** Docker (running), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.400 or newer (pinned in `global.json`; older 10.0 SDKs are refused), and Node.js 22.12 or newer. macOS, Linux or Windows (use Git Bash or WSL for the `src/scripts/*.sh` files).
 
 ```bash
 git clone https://github.com/Boxroma/Carelink-FollowUp-TA-Cidrz.git carelink-follow-up
 cd carelink-follow-up
 
 # 1. Database, schema, seed data (10,000 patients / 40,000 visits), web packages
-scripts/setup.sh
+src/scripts/setup.sh
 
 # 2. Start the API (http://localhost:5080). Leave it running.
 dotnet run --project src/api/src/CareLink.FollowUp.Api --launch-profile http
@@ -78,16 +81,16 @@ dotnet run --project src/api/src/CareLink.FollowUp.Api --launch-profile http
 npm run dev --prefix src/web
 ```
 
-**Run all the tests** (Docker must be running; the API tests start their own database):
+**Run all the tests** with one command (Docker must be running; the API tests start their own database):
 
 ```bash
-scripts/test.sh
+src/scripts/test.sh
 ```
 
 **Seed at full volume** (100,000 patients, 400,000 visits). This wipes and refills the database:
 
 ```bash
-scripts/seed.sh 100000 400000
+src/scripts/seed.sh 100000 400000
 ```
 
 **Development tokens** (from `appsettings.Development.json`):
@@ -101,7 +104,7 @@ scripts/seed.sh 100000 400000
 **See the worked examples from section 15.5 through the API.** In the normal seed the six starter patients share their facilities with thousands of generated ones. Seeding with no generated data leaves only the starter data, and the call returns exactly the five listed patients (Chipo Zulu is not listed):
 
 ```bash
-scripts/seed.sh 0 0
+src/scripts/seed.sh 0 0
 ```
 
 ```bash
@@ -109,7 +112,7 @@ curl -H "Authorization: Bearer dev-clinician-0101" \
   "http://localhost:5080/api/follow-up?facility_id=FAC-0101&reference_date=2026-10-06"
 ```
 
-The automated tests reproduce the same table (`FollowUpRuleTests.Worked_examples_from_section_15_5`). Run `scripts/seed.sh` again to get the generated data back.
+The automated tests reproduce the same table (`FollowUpRuleTests.Worked_examples_from_section_15_5`). Run `src/scripts/seed.sh` again to get the generated data back.
 
 ```bash
 curl -i -X POST -H "Authorization: Bearer dev-clinician-0101" -H "Content-Type: application/json" \
@@ -153,6 +156,20 @@ Stop the database with `docker compose -f src/docker-compose.yml down` (add `-v`
   - `contact_attempt (patient_id, contacted_at DESC)`: last contact attempt per patient.
 - **No cascading deletes.** Deleting a patient never silently removes clinical records.
 
+## Tests
+
+69 automated tests, all run by `src/scripts/test.sh`:
+
+| Suite | Where | Tests | What it covers |
+|---|---|---|---|
+| Follow-up rule | `src/api/tests/CareLink.FollowUp.Api.Tests/FollowUpRuleTests.cs` | 18 | The worked examples from section 15.5; each status boundary (−8, −7, 0, 1, 7, 8 days); `overdue_days` moving the missed/overdue line; latest visit wins; the three open edge cases; `reference_date` defaulting to today in CAT |
+| List queries | `.../FollowUpQueryTests.cs` | 20 | Status and facility filters, both sort orders, paging with a stable total, last contact attempt, nine kinds of invalid input (400), unknown facility (404) |
+| Contact POST | `.../ContactedTests.cs` | 16 | 204 and the contact showing in the list; a replay with the same `Idempotency-Key` recorded once; 409 when a key is reused for a different body or patient; 403 for district officers and other facilities; 400, 401 and 404 cases |
+| Access | `.../AuthTests.cs`, `.../FacilityTests.cs` | 7 + 3 | 401 without or with an unknown token; who may read which facility; correlation id echoed, unsafe ones replaced; facility list per role |
+| Screen | `src/web/src/FollowUpScreen.test.tsx` | 5 | Loading, empty, loaded with status as a word, error with retry, facility error tied to its field |
+
+The API tests run the real SQL against a throwaway PostgreSQL started by Testcontainers. Run one suite on its own with `dotnet test src/api` or `npm test --prefix src/web`.
+
 ## Errors, logging and access
 
 - **Errors** always use `{ "error": { "code", "message", "correlation_id" } }` with 400, 401, 403, 404, 409 or 500. Unexpected exceptions become a 500 in the same shape.
@@ -171,7 +188,7 @@ Not yet tested (next): that status is never shown by colour alone, that filters 
 
 ### Three accessibility decisions
 
-1. **Status is never colour alone.** Each row shows the word (Due soon, Missed, Overdue) plus a distinct shape (○ ◐ ●). Colour is only an extra cue. The shape is hidden from screen readers, which read the word.
+1. **Status is never colour alone.** Each row shows the word (Due soon, Missed, Overdue) plus a distinct shape: an empty ring, a half-filled ring, a solid dot. Colour is only an extra cue. The shape is hidden from screen readers, which read the word.
 2. **Real HTML for real controls.** The list is a `<table>` with a caption, column headers and row headers (the patient). Every control has a visible `<label>`, and the statuses are a `<fieldset>` with a `<legend>`. Errors use `role="alert"`, and a facility loading error is tied to its field with `aria-describedby` and `aria-invalid`.
 3. **Keyboard focus is never lost.**
    - While a new page loads, the previous one stays on screen (`aria-busy`), so the "Next page" button you pressed keeps focus instead of vanishing.
