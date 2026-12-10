@@ -65,7 +65,7 @@ Rejected alternatives and the reasons are in [A-architecture.md](A-architecture.
 **You need:** Docker (running), the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), version 10.0.400 or newer (pinned in `global.json`; older 10.0 SDKs are refused), and Node.js 22.12 or newer. macOS, Linux or Windows (use Git Bash or WSL for the `scripts/*.sh` files).
 
 ```bash
-git clone <this repository> carelink-follow-up
+git clone https://github.com/Boxroma/Carelink-FollowUp-TA-Cidrz.git carelink-follow-up
 cd carelink-follow-up
 
 # 1. Database, schema, seed data (10,000 patients / 40,000 visits), web packages
