@@ -17,6 +17,7 @@
 **Standards, review and mentoring:**
 - A one-page standard written together in weeks 2–3; formatters and linters in CI police style, so reviews discuss design and risk.
 - Small reviews, turned around within a day; juniors pair on reviews with a senior. I explain why, not just what.
+- A weekly pairing session with each junior on real tickets, and a short 1:1 each fortnight on what they want to learn.
 
 **How I behave:**
 Calm and blameless about past defects, open about what we fix and in what order, honest about dates. No rewrites from scratch, and no "engineering versus programme" blame.
