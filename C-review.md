@@ -6,7 +6,7 @@
 
 | # | Problem | Practical risk in a clinic | Rank |
 |---|---|---|---|
-| 1 | **SQL injection** in all three queries | Searching `' OR 1=1 --` returns every patient nationally; worse input alters or deletes records. A note with an apostrophe fails to save. | Critical |
+| 1 | **SQL injection** in all three queries | Searching `') OR 1=1 --` returns every patient nationally; worse input alters or deletes records. A note with an apostrophe fails to save. | Critical |
 | 2 | **Hard-coded `sa` password** | Anyone with the code has full admin rights to the national database; rotating it needs a release. | Critical |
 | 3 | **SaveEncounter swallows exceptions**; two writes, no transaction | The clinician thinks the visit was saved when it wasn't; half-writes leave `last_visit_date` wrong. | Critical |
 | 4 | **Caller supplies `facility` and `userRole`**; `"system"` bypasses all | Anyone can read any facility's patients by changing a parameter. | Critical |
@@ -18,7 +18,7 @@
 | 10 | Dates as locale strings; back-dated visits overwrite a newer `last_visit_date` | Wrong dates per server settings; "last visit" goes backwards. | Major |
 | 11 | Static configuration, no dependency injection | Untestable; can't vary per environment. | Minor |
 
-**Must fix before merge:** 1, 2 and 3. Number 4 next.
+**Must fix before merge:** 1, 2 and 3. Numbers 4 and 5 next, in the same sprint.
 
 ## C2: front-end component (`FollowUpList`)
 
