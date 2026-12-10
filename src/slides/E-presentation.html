@@ -5,7 +5,7 @@
 <title>CareLink Follow-Up: presentation</title>
 <!--
   Source for E-presentation.pdf. Each <section class="slide"> is one page.
-  Render with:  scripts/slides.sh
+  Render with:  src/scripts/slides.sh
   Plain on purpose: the slides are prompts for talking, not a script.
 -->
 <style>
@@ -182,7 +182,7 @@
         <li><b>.NET 10 API:</b> <code>GET /api/follow-up</code> (filter, sort, page) and <code>POST …/contacted</code> (replay-safe).</li>
         <li><b>PostgreSQL 17:</b> migrations, check constraints, indexes; seed of 10,000 patients / 40,000 visits.</li>
         <li><b>React screen:</b> loading, empty, error and retry states; keyboard and screen-reader usable; status as word + shape, not just colour.</li>
-        <li><b>69 tests, one command</b> (<code>scripts/test.sh</code>): the rule's worked examples and boundaries against a real Postgres.</li>
+        <li><b>69 tests, one command</b> (<code>src/scripts/test.sh</code>): the rule's worked examples and boundaries against a real Postgres.</li>
       </ul>
     </div>
     <div>

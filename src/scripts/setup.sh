@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One-time setup from a clean clone: database, schema, seed data, web packages.
-# Usage: scripts/setup.sh [patients] [visits]      default: 10000 40000
+# Usage: src/scripts/setup.sh [patients] [visits]      default: 10000 40000
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."  # the repository root
 
 echo "==> Starting Postgres (docker compose)"
 docker compose -f src/docker-compose.yml up -d --wait
@@ -20,7 +20,7 @@ env ASPNETCORE_ENVIRONMENT=Development \
     dotnet ef database update --project src/api/src/CareLink.FollowUp.Api
 
 echo "==> Seeding data"
-scripts/seed.sh "${1:-10000}" "${2:-40000}"
+src/scripts/seed.sh "${1:-10000}" "${2:-40000}"
 
 echo "==> Installing web packages"
 npm ci --prefix src/web
