@@ -1,14 +1,14 @@
 # C. Code review
 
-**Ranking:** *critical* exposes or loses patient data, or stops clinic work, when shipped; *major* gives wrong results or outages under real use; *minor* slows the team or invites later bugs.
+**Ranking:** *critical* exposes or loses patient data, or stops clinic work; *major* gives wrong results or outages under real use; *minor* slows the team.
 
 ## C1: back-end service (`PatientService`)
 
 | # | Problem | Practical risk in a clinic | Rank |
 |---|---|---|---|
-| 1 | **SQL injection** in all three queries | Searching `') OR 1=1 --` returns every patient nationally; worse input alters or deletes records. A note with an apostrophe fails to save. | Critical |
-| 2 | **Hard-coded `sa` password** | Anyone with the code has full admin rights to the national database; rotating it needs a release. | Critical |
-| 3 | **SaveEncounter swallows exceptions**; two writes, no transaction | The clinician thinks the visit was saved when it wasn't; half-writes leave `last_visit_date` wrong. | Critical |
+| 1 | **SQL injection** in all three queries | Searching `') OR 1=1 --` returns every patient nationally; worse input alters or deletes records. | Critical |
+| 2 | **Hard-coded `sa` password** | Anyone with the code has full admin rights to the national database. | Critical |
+| 3 | **SaveEncounter swallows exceptions**; two writes, no transaction | The clinician thinks an unsaved visit was saved; half-writes leave `last_visit_date` wrong. | Critical |
 | 4 | **Caller supplies `facility` and `userRole`**; `"system"` bypasses all | Anyone can read any facility's patients by changing a parameter. | Critical |
 | 5 | **Logs a patient's name and national ID** | Identifiable health data in widely readable logs: a legal breach. | Critical |
 | 6 | Connections and readers **never disposed** | The pool runs out at the weekday-morning peak: an outage. | Major |
@@ -16,7 +16,7 @@
 | 8 | `DueForFollowUp` **logic wrong:** any visit, not the latest; duplicates; server-local `DateTime.Now` | Patients who came back stay listed, appear several times, and are a day off. | Major |
 | 9 | `SELECT *`, no paging; empty `q` returns the whole facility | Slow on old PCs; more personal data sent than needed. | Major |
 | 10 | Dates as locale strings; back-dated visits overwrite a newer `last_visit_date` | Wrong dates per server settings; "last visit" goes backwards. | Major |
-| 11 | Static configuration, no dependency injection | Untestable; can't vary per environment. | Minor |
+| 11 | Static configuration, no dependency injection | Untestable. | Minor |
 
 **Must fix before merge:** 1, 2 and 3. Numbers 4 and 5 next, in the same sprint.
 
@@ -24,10 +24,10 @@
 
 | # | Problem | Practical risk in a clinic | Rank |
 |---|---|---|---|
-| 1 | **Polls the full list every 3 s** (no dependency list, so the timer restarts each render) | 20 full downloads a minute per screen: overloads the API at peak, uses up clinic bandwidth, freezes 4 GB PCs. | Critical |
-| 2 | **Unreliable contact recording:** fire-and-forget POST, no body, auth or error handling; mutates `p.contacted`, so nothing re-renders; double clicks record twice | Failures look like successes, so a patient may never be traced; duplicates distort the record. | Critical |
+| 1 | **Polls the full list every 3 s** (no dependency list, so the timer restarts each render) | 20 full downloads a minute per screen: overloads the API, uses up bandwidth, freezes 4 GB PCs. | Critical |
+| 2 | **Unreliable contact recording:** fire-and-forget POST, no body, auth or error handling; mutates `p.contacted`, so nothing re-renders; double clicks record twice | Failures look like successes, so a patient may never be traced. | Critical |
 | 3 | **Inaccessible:** clickable `div`, unlabelled input, colour-only status | Keyboard-only staff can't record contacts; status invisible to screen readers. | Critical |
-| 4 | **No error handling; wrong contract** (`facility=`, response treated as an array, no `r.ok` check) | Fails against the real API; a stuck spinner or stale list looks like "nobody overdue". | Major |
+| 4 | **No error handling; wrong contract** (`facility=`, response treated as an array, no `r.ok` check) | Fails against the real API; a stale list looks like "nobody overdue". | Major |
 | 5 | Sort mutates state in place | Stale order on screen. | Major |
 | 6 | Index as row key while the list re-sorts | Row state attaches to the wrong patient. | Major |
 | 7 | Hard-coded `FAC-0101`; whole list filtered in the browser | Wrong facility; 10,000 rows in memory. | Major |
@@ -38,7 +38,7 @@
 
 ## Refactor: C1
 
-**Why C1:** its worst problems put every patient record at risk or lose clinical data silently, and it matches my back-end stack. C2's fixes are what the Section B screen already does: a service layer, a loading hook, accessible markup, an idempotent contact button.
+**Why C1:** its worst problems put every patient record at risk or silently lose clinical data. C2's fixes are what the Section B screen already shows: a service layer, accessible markup, an idempotent contact button.
 
 **Changed:** parameterised SQL; the connection string from configuration with a least-privilege account (rotate the old `sa` password); both writes in one transaction, with failures reaching the caller; `using` closes connections. **Left alone and marked in comments:** authorisation (4), the log line (5), `DueForFollowUp` (7, 8), to keep the change small and reviewable.
 

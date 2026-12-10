@@ -39,19 +39,14 @@ flowchart TB
 ## 1. Components and communication
 
 - **One codebase, two deployment profiles.** The same images run nationally and at facilities; configuration enables facility mode (local database, sync, local sign-in). The follow-up rule exists once.
-- **Services**, each owning its data:
-  - patient registry
-  - visits
-  - follow-up (the built slice)
-  - sync
-  - lab integration and reporting integration
+- **Services**, each owning its data: patient registry, visits, follow-up (the built slice), sync, lab integration, reporting integration.
 - **Browser to services:** REST/JSON through a gateway.
 - **Service to service:** events. Each service writes its change and an event (`VisitRecorded`, `ContactAttemptRecorded`) in one transaction (transactional outbox), then publishes it to a broker. No shared tables.
 
 ## 2. Data: facility, national, reconciliation
 
 - **At the facility:** full records for the facility's own patients in local Postgres, shared by every PC on the LAN.
-- **Nationally:** every facility's records, for district and national views, reporting and patients who move.
+- **Nationally:** every facility's records, for district and national views, reporting and transfers.
 - **Reconciliation:**
   - Clinical facts (visits, contact attempts) are **append-only events** with client-generated UUIDs, so replaying them is harmless and they never conflict.
   - The facility pushes its outbox in order; national applies each event once (by event id). The facility then pulls events meant for it (lab results, transfers, corrections) from where it last stopped.
@@ -90,7 +85,7 @@ flowchart TB
 | "Is our server OK?" | heartbeat, disk, age of last backup |
 | "Is anything waiting for us?" | open items in the conflict review queue |
 
-Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana): one clinic dashboard for trained staff at first, expandable; metrics reach national when online.
+Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana) with one clinic dashboard; metrics reach national when online.
 
 ## 7. Deployment, data in-country
 
@@ -101,12 +96,12 @@ Each facility runs **local telemetry** (OpenTelemetry, Prometheus, Grafana): one
 
 ## 8. Three largest technical risks
 
-1. **Sync bugs corrupt or duplicate clinical records.** each event applied only once; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
-2. **Operating ~1,100 facility stacks** (updates, backups, security, memory on old servers). Signed, tracked updates; national backup and heartbeat checks; full-disk encryption and remote revocation; a short runbook and trained staff; phased services (section 7).
+1. **Sync bugs corrupt or duplicate clinical records.** Each event applied only once; nightly per-facility reconciliation counts; automated tests that drop, replay and reorder batches; pilot sites first.
+2. **Operating ~1,100 facility stacks** (updates, backups, security, old servers). Signed, tracked updates; national backup and heartbeat checks; disk encryption and remote revocation; a short runbook; phased services (section 7).
 3. **A slow list on old PCs and large facilities.** Database filtering and paging (built); a "latest visit" index; load tests at 10,000+ patients per facility; testing on a real 4 GB clinic PC.
 
 ## Trade-offs
 
-1. **Facility stack, not a browser-only offline app.** Facilities must run for days offline with every PC seeing the same records. Per-PC browser caches can't share changes during an outage and spread sensitive data across shared machines. *Cost:* operating ~1,100 stacks (risk 2).
+1. **Facility stack, not a browser-only offline app.** Facilities must work offline for days with every PC seeing the same records; per-PC browser caches can't share changes and spread sensitive data across shared machines. *Cost:* operating ~1,100 stacks (risk 2).
 2. **Append-only events with human review, not last-write-wins.** PC clocks drift, and silently overwriting a central correction is unacceptable for clinical data; events also give an audit trail. *Cost:* staff time on a conflict queue.
 3. **Outbox integration, not point-to-point calls.** A lab or reporting outage never blocks a clinic, and failures are visible. *Cost:* eventual consistency (results arrive minutes later) and a broker to run.
