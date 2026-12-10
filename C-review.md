@@ -12,7 +12,7 @@
 | 4 | **Caller supplies `facility` and `userRole`**; `"system"` bypasses all | Anyone can read any facility's patients by changing a parameter. | Critical |
 | 5 | **Logs a patient's name and national ID** | Identifiable health data in widely readable logs: a legal breach. | Critical |
 | 6 | Connections and readers **never disposed** | The pool runs out at the weekday-morning peak: an outage. | Major |
-| 7 | `DueForFollowUp` is **N+1** | Thousands of queries per large facility; the list times out. | Major |
+| 7 | `DueForFollowUp` makes **one query per patient** (N+1) | Thousands of queries per large facility; the list times out. | Major |
 | 8 | `DueForFollowUp` **logic wrong:** any visit, not the latest; duplicates; server-local `DateTime.Now` | Patients who came back stay listed, appear several times, and are a day off. | Major |
 | 9 | `SELECT *`, no paging; empty `q` returns the whole facility | Slow on old PCs; more personal data sent than needed. | Major |
 | 10 | Dates as locale strings; back-dated visits overwrite a newer `last_visit_date` | Wrong dates per server settings; "last visit" goes backwards. | Major |
