@@ -69,11 +69,11 @@ This builds on [A-architecture.md](A-architecture.md). Offline-prone facilities 
   - The screen locks after 5 idle minutes and unlocks with a PIN.
   - Signing out clears memory.
   - Every view of a patient record is audited.
-- **The read-only cache at well-connected sites** holds only the list's fields. It is encrypted with a key held in memory, and wiped on sign-out and after 7 days. Other responses use `Cache-Control: no-store`.
+- **The read-only cache at well-connected sites** holds only the list's fields. It is encrypted with a key derived from the user's PIN (WebCrypto), so it survives a power cut but stays locked until that user unlocks it; it is wiped after 7 days. Other responses use `Cache-Control: no-store`.
 
 **What I refuse to store at all:**
 
 - Any patient data in the browser on facility-stack PCs.
 - Sensitive fields in any browser cache: national ID, diagnoses, HIV status, test results, clinical notes.
-- Tokens or passwords in `localStorage`; tokens stay in memory.
+- Tokens or passwords in `localStorage`. Tokens stay in memory; offline, the PIN unlocks only the cache, never the API.
 - Exports of patient lists to USB or local files.
