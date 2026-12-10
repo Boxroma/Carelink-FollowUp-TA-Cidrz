@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CareLink Follow-Up: presentation</title>
+<!--
+  Source for E-presentation.pdf. Each <section class="slide"> is one page.
+  Render with:  scripts/slides.sh
+  Plain on purpose: the slides are prompts for talking, not a script.
+-->
+<style>
+  /* One slide = one 16:9 page when printed */
+  @page { size: 1280px 720px; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #1d2733; }
+
+  .slide {
+    width: 1280px; height: 720px; padding: 56px 72px 48px;
+    position: relative; overflow: hidden;
+    page-break-after: always; break-after: page;
+    display: flex; flex-direction: column;
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+
+  /* Small label above each title, so the panel knows which brief topic this is */
+  .kicker { font-size: 18px; letter-spacing: .06em; text-transform: uppercase; color: #2f6f73; margin: 0 0 8px; }
+  h1 { font-size: 40px; margin: 0 0 28px; line-height: 1.15; }
+  h2 { font-size: 22px; margin: 0 0 10px; color: #2f6f73; }
+  p, li { font-size: 22px; line-height: 1.4; }
+  ul { margin: 0; padding-left: 26px; }
+  li { margin-bottom: 8px; }
+  li li { font-size: 19px; margin-bottom: 4px; }
+  .muted { color: #5b6773; }
+  .small, .small li { font-size: 18px; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; background: #eef2f4; padding: 1px 5px; border-radius: 4px; }
+
+  /* Two columns side by side */
+  .cols { display: flex; gap: 48px; flex: 1; }
+  .cols > div { flex: 1; }
+
+  /* Footer: title and slide number */
+  .foot { position: absolute; left: 72px; right: 72px; bottom: 20px; display: flex; justify-content: space-between; font-size: 14px; color: #8a95a0; }
+
+  /* Decision cards on slide 3 */
+  .cards { display: flex; gap: 24px; }
+  .card { flex: 1; border: 2px solid #d5dde3; border-radius: 10px; padding: 20px 22px; }
+  .card h2 { font-size: 22px; color: #1d2733; }
+  .card p { font-size: 18px; margin: 8px 0 0; }
+  .card .no { color: #9a3b2f; }
+
+  /* Simple boxes-and-arrows diagram on slide 2 */
+  .diagram { display: grid; grid-template-columns: 1fr 96px 1.2fr 96px 1fr; align-items: center; row-gap: 22px; margin-bottom: 22px; }
+  .box { border: 2px solid #2f6f73; border-radius: 10px; padding: 12px 14px; font-size: 17px; line-height: 1.3; background: #f4f9f9; }
+  .box b { display: block; font-size: 19px; margin-bottom: 4px; }
+  .box.nat { background: #2f6f73; color: #fff; grid-row: span 2; }
+  .arrow { text-align: center; font-size: 15px; color: #2f6f73; line-height: 1.2; }
+  .arrow::before { content: "⟷"; display: block; font-size: 30px; }
+  .arrow.one::before { content: "⟶"; }
+
+  /* Big title on the first slide */
+  .title-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 18px; }
+  .title-row .name { font-size: 18px; color: #5b6773; }
+</style>
+</head>
+<body>
+
+<!-- 1. The problem and assumptions -->
+<section class="slide">
+  <div class="title-row"><p class="kicker">CareLink Follow-Up · CIDRZ take-home</p><span class="name">Senior Software Engineer</span></div>
+  <h1>The problem: find patients who are slipping out of care</h1>
+  <div class="cols">
+    <div>
+      <h2>As I understood it</h2>
+      <ul>
+        <li>Clinic staff need a list of patients who are <b>due soon, missed or overdue</b>, judged by their <b>latest</b> visit's next appointment.</li>
+        <li>Then record that they tried to contact them: <b>once</b>, even on a bad connection.</li>
+        <li>1,500 facilities, many offline for days, old 4 GB PCs, patient data that must stay in-country.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Where the brief was unclear, I assumed</h2>
+      <ul class="small">
+        <li>Two visits on one day: the <b>most recently recorded</b> wins.</li>
+        <li>Appointment on the visit day itself: a real appointment ("come back today").</li>
+        <li>Future-dated visits already stored: <b>ignored</b>; new ones blocked.</li>
+        <li>"Today" is the calendar date in <b>CAT</b>, from an injectable clock.</li>
+        <li><code>facility_id</code> always required; checks run 400, then 403, then 404.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>1 / 8</span></div>
+</section>
+
+<!-- 2. Architecture and the data path -->
+<section class="slide">
+  <p class="kicker">Architecture</p>
+  <h1>Hybrid: national services, facility stacks where links fail</h1>
+  <div class="diagram">
+    <div class="box"><b>Well-connected clinic (~400)</b>Browser, read-only cache, queued contacts</div>
+    <div class="arrow">HTTPS</div>
+    <div class="box nat"><b>National, in-country data centre</b>Same services: patients, visits, follow-up, sync<br>Keycloak sign-in · Postgres + replica<br>Message broker · release dashboard</div>
+    <div class="arrow">FHIR in</div>
+    <div class="box"><b>Laboratory system</b>Results into an inbox</div>
+
+    <div class="box"><b>Offline-prone facility (~1,100)</b>Clinic PCs → facility stack on the existing CareLink server: local Postgres, local sign-in, telemetry</div>
+    <div class="arrow">event batches when online</div>
+    <div class="arrow one">aggregates out</div>
+    <div class="box"><b>National reporting</b>DHIS2-style, from an outbox</div>
+  </div>
+  <ul class="small">
+    <li><b>Clinic → national:</b> a save writes the record and an event in one transaction; the sync agent sends events in order, and national applies each <b>once</b> (by id).</li>
+    <li><b>National → clinic:</b> the facility pulls what's meant for it (lab results, corrections) from where it left off.</li>
+    <li><b>One codebase, two deployment profiles:</b> the follow-up rule exists once, so a clinic sees the same list on either tier.</li>
+  </ul>
+  <div class="foot"><span>CareLink Follow-Up</span><span>2 / 8</span></div>
+</section>
+
+<!-- 3. Most confident decisions -->
+<section class="slide">
+  <p class="kicker">Decisions I'm most confident about</p>
+  <h1>Three decisions, and what I rejected</h1>
+  <div class="cards">
+    <div class="card">
+      <h2>The follow-up rule is one SQL query</h2>
+      <p>Latest visit, status, filter, sort, page and count all in the database. One index makes "latest visit" one lookup.</p>
+      <p class="no"><b>Rejected:</b> loading patients into C# and filtering there. Slow at 10,000 patients, and the rule ends up in two places.</p>
+    </div>
+    <div class="card">
+      <h2>The idempotency key <em>is</em> the record id</h2>
+      <p>The screen creates the key when staff click; a replay hits the same primary key, so the contact is recorded once. Same key, different body → 409.</p>
+      <p class="no"><b>Rejected:</b> spotting duplicates by timestamp. Old PC clocks drift, and two real contacts can share a minute.</p>
+    </div>
+    <div class="card">
+      <h2>A facility stack for offline sites</h2>
+      <p>Every PC in the clinic shares one up-to-date store during an outage; patient data stays off shared browsers.</p>
+      <p class="no"><b>Rejected:</b> a browser-only offline app. Per-PC caches can't share changes while offline.</p>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>3 / 8</span></div>
+</section>
+
+<!-- 4. Least confident decision -->
+<section class="slide">
+  <p class="kicker">Decision I'm least confident about</p>
+  <h1>The 7-day limit on offline sign-in</h1>
+  <div class="cols">
+    <div>
+      <h2>What I decided</h2>
+      <ul>
+        <li>A facility stack keeps a synced copy of its staff accounts.</li>
+        <li>Offline sign-in works only if the account synced in the <b>last 7 days</b>.</li>
+        <li>Revocations apply on the next sync; national re-checks every write.</li>
+      </ul>
+      <h2 style="margin-top:22px">Why I'm unsure</h2>
+      <ul>
+        <li><b>Too short:</b> a site offline for 10 days locks its own staff out.</li>
+        <li><b>Too long:</b> a departed employee or a stolen PC keeps access.</li>
+        <li>7 is a judgement, not a measurement.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>What would change my mind</h2>
+      <ul>
+        <li><b>Real outage lengths</b> from existing CareLink sync logs: if 1 in 20 outages run past 7 days, the limit is wrong.</li>
+        <li><b>Staff turnover and lost-device incidents</b> at facilities.</li>
+        <li>The <b>Ministry's security policy</b> on offline access.</li>
+      </ul>
+      <p class="muted small" style="margin-top:18px">Likely answer: a per-facility setting with a safe default, extendable by a district officer.</p>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>4 / 8</span></div>
+</section>
+
+<!-- 5. What I built -->
+<section class="slide">
+  <p class="kicker">What I built (Section B) · shown running</p>
+  <h1>A working slice: API, database and screen</h1>
+  <div class="cols">
+    <div>
+      <h2>Built</h2>
+      <ul class="small">
+        <li><b>.NET 10 API:</b> <code>GET /api/follow-up</code> (filter, sort, page) and <code>POST …/contacted</code> (replay-safe).</li>
+        <li><b>PostgreSQL 17:</b> migrations, check constraints, indexes; seed of 10,000 patients / 40,000 visits.</li>
+        <li><b>React screen:</b> loading, empty, error and retry states; keyboard and screen-reader usable; status as word + shape, not just colour.</li>
+        <li><b>69 tests, one command</b> (<code>scripts/test.sh</code>): the rule's worked examples and boundaries against a real Postgres.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Simplified, and what I'd build instead</h2>
+      <ul class="small">
+        <li><b>Static tokens</b> → OIDC sign-in (Keycloak). Endpoints already only read claims.</li>
+        <li><b>Online-only screen</b> → IndexedDB queue reusing the idempotency key.</li>
+        <li><b>Only the POST is replay-safe</b> → the same pattern on every write.</li>
+        <li><b>No rate limiting</b> → 429 at the gateway.</li>
+      </ul>
+      <p class="muted small" style="margin-top:16px">Demo: list for FAC-0101 → filter → page → record a contact → replay it.</p>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>5 / 8</span></div>
+</section>
+
+<!-- 6. Code review -->
+<section class="slide">
+  <p class="kicker">Code review (Section C)</p>
+  <h1>What I would have blocked before merge</h1>
+  <div class="cols">
+    <div>
+      <h2>Back-end service (C1): 11 findings</h2>
+      <ul>
+        <li><b>SQL injection</b> in every query: a search can return every patient in the country.</li>
+        <li><b>Hard-coded admin (<code>sa</code>) password</b> in source.</li>
+        <li><b>Saves that fail silently</b>, no transaction: a visit looks saved but isn't.</li>
+      </ul>
+      <p class="muted small">Refactored all three; caller-supplied facility/role is next.</p>
+    </div>
+    <div>
+      <h2>Front-end component (C2): 9 findings</h2>
+      <ul>
+        <li><b>Downloads the whole list every 3 seconds</b>: overloads the API, freezes old PCs.</li>
+        <li><b>Contact recording unreliable</b>: failures look like success; double clicks record twice.</li>
+        <li><b>Not keyboard usable</b>: a clickable <code>div</code>, colour-only status.</li>
+      </ul>
+      <p class="muted small">Also found: the "due" logic checks any visit, not the latest.</p>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>6 / 8</span></div>
+</section>
+
+<!-- 7. Offline and duplicates, in plain terms -->
+<section class="slide">
+  <p class="kicker">Offline working and duplicate data, in plain terms</p>
+  <h1>The clinic keeps working; nothing is counted twice</h1>
+  <div class="cols">
+    <div>
+      <h2>When the connection drops</h2>
+      <ul>
+        <li>Clinics with a facility server carry on as normal. A banner says <em>"Last sent to national: Tuesday 14:02, 23 records waiting."</em></li>
+        <li>When the link returns, waiting records are sent automatically.</li>
+        <li>If someone central changed the same detail meanwhile, <b>nothing is overwritten</b>: the clinic sees both and decides.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Stopping duplicates</h2>
+      <ul>
+        <li>Every record gets its <b>own label when it's saved</b>. If it arrives twice, the second copy is recognised and ignored.</li>
+        <li>Existing duplicates are <b>flagged for a person to confirm</b>, never deleted or merged automatically.</li>
+        <li>Merged patient records stay linked and can be undone.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="foot"><span>CareLink Follow-Up</span><span>7 / 8</span></div>
+</section>
+
+<!-- 8. Next week -->
+<section class="slide">
+  <p class="kicker">With another week</p>
+  <h1>What I would do next</h1>
+  <ul>
+    <li><b>Real sign-in (Keycloak / OIDC).</b> Replace the static tokens; only the authentication handler changes, the endpoints already read claims.</li>
+    <li><b>An offline queue in the screen.</b> Save contact attempts in IndexedDB with the idempotency key the screen already creates, and send them on reconnect.</li>
+    <li><b>A sync service prototype.</b> Outbox plus idempotent batch apply between one facility stack and national, with tests that drop, replay and reorder batches. This is the biggest risk in the design, so it deserves proof early.</li>
+  </ul>
+  <p class="muted" style="margin-top:28px">Weakest parts today: the 7-day limit is a guess; the per-facility microservices need memory measurements on real facility servers.</p>
+  <div class="foot"><span>CareLink Follow-Up</span><span>8 / 8</span></div>
+</section>
+
+</body>
+</html>
